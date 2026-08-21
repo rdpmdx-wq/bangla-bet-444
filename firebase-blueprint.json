@@ -1,0 +1,88 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account and profile data",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "phone": { "type": "string" },
+        "username": { "type": "string" },
+        "avatar": { "type": "string" },
+        "balance": { "type": "number" },
+        "vipLevel": { "type": "number" },
+        "vipPoints": { "type": "number" },
+        "vipNextThreshold": { "type": "number" },
+        "totalDeposited": { "type": "number" },
+        "lastRedEnvelopeClaim": { "type": "number" },
+        "turnoverRequired": { "type": "number" },
+        "turnoverCompleted": { "type": "number" },
+        "securityScore": { "type": "number" },
+        "joinDate": { "type": "string" },
+        "lastLoginTime": { "type": "string" },
+        "lastLoginIp": { "type": "string" }
+      },
+      "required": ["id", "phone", "balance"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Transaction and ledger record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "type": { "type": "string", "enum": ["deposit", "withdrawal", "bet", "win", "bonus", "transfer"] },
+        "amount": { "type": "number" },
+        "balanceBefore": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "description": { "type": "string" },
+        "referenceId": { "type": "string" },
+        "status": { "type": "string", "enum": ["completed", "pending", "rejected"] }
+      },
+      "required": ["id", "timestamp", "type", "amount", "status"]
+    },
+    "BettingRecord": {
+      "title": "BettingRecord",
+      "description": "Game wager record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "gameId": { "type": "string" },
+        "gameName": { "type": "string" },
+        "betAmount": { "type": "number" },
+        "payout": { "type": "number" },
+        "multiplier": { "type": "number" },
+        "isWin": { "type": "boolean" },
+        "details": { "type": "string" }
+      },
+      "required": ["id", "timestamp", "gameId", "betAmount"]
+    }
+  },
+  "firestore": {
+    "/users/{phone}": {
+      "schema": "UserProfile",
+      "description": "User profiles stored by phone number"
+    },
+    "/users/{phone}/ledger/{txnId}": {
+      "schema": "LedgerEntry",
+      "description": "User transaction ledger subcollection"
+    },
+    "/users/{phone}/bettingRecords/{betId}": {
+      "schema": "BettingRecord",
+      "description": "User betting records subcollection"
+    },
+    "/transactions/{txnId}": {
+      "schema": "LedgerEntry",
+      "description": "Global transactions collection for admin records"
+    },
+    "/bets/{betId}": {
+      "schema": "BettingRecord",
+      "description": "Global bets collection for admin records"
+    },
+    "/_connection_test/{testId}": {
+      "schema": "object",
+      "description": "Connection test probe"
+    }
+  }
+}

@@ -11,13 +11,14 @@ import {
   ToggleRight, 
   Search, 
   ArrowLeft,
-  LogOut
+  LogOut,
+  Database
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { sound } from '../../utils/audio';
 
 export const AdminHeader: React.FC = () => {
-  const { setAdminMode, logout } = useApp();
+  const { user, setAdminMode, logout, setIsFirebaseDiagnosticsOpen } = useApp();
 
   return (
     <header className="sticky top-0 z-50 bg-[#0C1913] border-b border-[#1A2E26] text-[#F5F7F6] shadow-lg">
@@ -32,13 +33,19 @@ export const AdminHeader: React.FC = () => {
               <span className="text-lg sm:text-xl font-black tracking-tight text-white">
                 BANGLA<span className="text-[#FFC857]">BET</span> 444
               </span>
-              <span className="px-2 py-0.5 rounded-md bg-amber-500/20 text-[#FFC857] border border-amber-500/40 text-[10px] font-black uppercase tracking-wider">
-                Admin Control
+              <span className={`px-2 py-0.5 rounded-md border text-[10px] font-black uppercase tracking-wider ${
+                user.role === 'owner' 
+                  ? 'bg-amber-400/20 text-amber-300 border-amber-400/50 shadow-[0_0_10px_rgba(251,191,36,0.3)]' 
+                  : 'bg-emerald-500/20 text-[#00E676] border-emerald-500/40'
+              }`}>
+                {user.role === 'owner' ? '👑 Owner Control' : '🛡️ Admin Control'}
               </span>
             </div>
             <div className="text-[11px] text-emerald-400 flex items-center gap-1.5 font-medium">
               <ShieldCheck size={12} className="text-[#00E676]" />
-              <span>রিয়েল-টাইম ক্লাউড অডিট ও গেম কনফিগারেশন কন্ট্রোল</span>
+              <span>
+                লগইন ইউজার: <b className="text-white">{user.username}</b> ({user.role === 'owner' ? 'ওনার' : 'এডমিন'})
+              </span>
             </div>
           </div>
         </div>
@@ -58,11 +65,10 @@ export const AdminHeader: React.FC = () => {
 
           <button
             onClick={() => {
-              if (window.confirm('আপনি কি নিশ্চিত যে লগআউট করতে চান?')) {
-                logout();
-              }
+              sound.playClick();
+              logout();
             }}
-            className="p-2 rounded-xl bg-[#10221A] text-red-400 hover:text-white hover:bg-red-950/50 border border-red-900/40 transition-colors"
+            className="p-2 rounded-xl bg-[#10221A] text-red-400 hover:text-white hover:bg-red-950/50 border border-red-900/40 transition-colors cursor-pointer active:scale-95"
             title="লগআউট"
           >
             <LogOut size={16} />

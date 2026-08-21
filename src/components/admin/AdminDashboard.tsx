@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Sliders, 
   ShieldCheck, 
@@ -11,11 +11,18 @@ import {
   ToggleRight, 
   Search,
   CheckCircle,
-  AlertCircle
+  AlertCircle,
+  Crown,
+  UserCheck,
+  User,
+  ShieldAlert
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { GameEngineConfig } from '../../types';
+import { GameEngineConfig, UserRole, UserProfile } from '../../types';
 import { sound } from '../../utils/audio';
+import { 
+  getAllUsersFromFirestore
+} from '../../services/firebaseDb';
 
 export const AdminDashboard: React.FC = () => {
   const { 
@@ -25,10 +32,52 @@ export const AdminDashboard: React.FC = () => {
     updateGameConfig, 
     auditLogs, 
     ledger,
-    user 
+    user,
+    updateUserRole
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<'economy' | 'games' | 'users' | 'audit'>('economy');
+  
+  // User list state
+  const [cloudUsers, setCloudUsers] = useState<UserProfile[]>([]);
+  const [userSearchQuery, setUserSearchQuery] = useState('');
+  const [roleUpdateMsg, setRoleUpdateMsg] = useState<{ text: string; success: boolean } | null>(null);
+  const [isLoadingUsers, setIsLoadingUsers] = useState(false);
+
+  const fetchUsers = async () => {
+    setIsLoadingUsers(true);
+    const users = await getAllUsersFromFirestore();
+    // make sure current user is in list if not returned
+    const list = [...users];
+    if (!list.some(u => u.phone === user.phone || u.id === user.id)) {
+      list.unshift(user);
+    }
+    setCloudUsers(list);
+    setIsLoadingUsers(false);
+  };
+
+  useEffect(() => {
+    if (activeTab === 'users') {
+      fetchUsers();
+    }
+  }, [activeTab]);
+
+  const handleRoleChange = async (targetPhoneOrId: string, newRole: UserRole) => {
+    sound.playClick();
+    if (user.role !== 'owner') {
+      sound.playError();
+      setRoleUpdateMsg({ text: '⚠️ শুধুমাত্র ওনার (Owner) ব্যবহারকারীর রোল পরিবর্তন করতে পারবেন।', success: false });
+      setTimeout(() => setRoleUpdateMsg(null), 3000);
+      return;
+    }
+
+    const res = await updateUserRole(targetPhoneOrId, newRole);
+    setRoleUpdateMsg({ text: res.message, success: res.success });
+    setTimeout(() => setRoleUpdateMsg(null), 3000);
+    
+    // Update local cloudUsers list
+    setCloudUsers(prev => prev.map(u => (u.phone === targetPhoneOrId || u.id === targetPhoneOrId) ? { ...u, role: newRole } : u));
+  };
 
   // Economy state
   const [playerPool, setPlayerPool] = useState<number>(economyConfig.playerPoolPercent);
@@ -76,7 +125,7 @@ export const AdminDashboard: React.FC = () => {
           {[
             { id: 'economy', label: 'ইকোনমি ও পুল ম্যানেজমেন্ট', icon: <Coins size={16} /> },
             { id: 'games', label: 'গেম ইঞ্জিন ও RTP কনফিগ', icon: <Activity size={16} /> },
-            { id: 'users', label: 'প্লেয়ার ও লেজার ইন্সপেক্টর', icon: <Search size={16} /> },
+            { id: 'users', label: 'প্লেয়ার ও রোল ম্যানেজমেন্ট (RBAC)', icon: <Search size={16} /> },
             { id: 'audit', label: 'সিস্টেম অডিট ট্রেইল', icon: <FileText size={16} /> }
           ].map(tab => (
             <button
@@ -229,11 +278,158 @@ export const AdminDashboard: React.FC = () => {
           </div>
         )}
 
-        {/* Users & Ledger Inspector Tab */}
+        {/* Users & Role Management (RBAC) Tab */}
         {activeTab === 'users' && (
-          <div className="space-y-4">
-            <h3 className="text-base font-bold text-[#FFC857]">প্লেয়ার প্রোফাইল ও লেজার ইন্সপেক্টর</h3>
-            <div className="bg-[#10221A] p-4 rounded-2xl border border-emerald-900">
+          <div className="space-y-6">
+            {/* Header & Role Guidelines */}
+            <div className="bg-[#10221A] p-4 sm:p-5 rounded-2xl border border-emerald-900 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <h3 className="text-base font-bold text-[#FFC857] flex items-center gap-2">
+                  <Crown size={18} className="text-amber-400" />
+                  <span>রোল-ভিত্তিক এক্সেস কন্ট্রোল (RBAC & User Management)</span>
+                </h3>
+                <p className="text-xs text-slate-300 mt-1">
+                  রোলসমূহ: <b className="text-amber-400">👑 ওনার (Owner)</b>, <b className="text-emerald-400">🛡️ এডমিন (Admin)</b>, <b className="text-slate-300">👤 ইউজার (User)</b>। সাধারণ ইউজাররা এডমিন প্যানেল এক্সেস করতে পারে না।
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={fetchUsers}
+                  disabled={isLoadingUsers}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-400 border border-emerald-700/50 text-xs font-bold transition-all cursor-pointer"
+                  title="রিফ্রেশ ইউজার লিস্ট"
+                >
+                  <RefreshCw size={13} className={isLoadingUsers ? 'animate-spin' : ''} />
+                  <span>রিফ্রেশ</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Notification alert */}
+            {roleUpdateMsg && (
+              <div className={`p-3 rounded-xl text-xs font-bold flex items-center gap-2 border ${
+                roleUpdateMsg.success 
+                  ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/50' 
+                  : 'bg-red-950/60 text-red-300 border-red-500/50'
+              }`}>
+                {roleUpdateMsg.success ? <CheckCircle size={16} /> : <AlertCircle size={16} />}
+                <span>{roleUpdateMsg.text}</span>
+              </div>
+            )}
+
+            {/* User Search & Table */}
+            <div className="bg-[#10221A] p-4 sm:p-5 rounded-2xl border border-emerald-900 space-y-4">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
+                <div className="relative w-full sm:w-72">
+                  <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="ইউজার ফোন বা নাম খুঁজুন..."
+                    value={userSearchQuery}
+                    onChange={(e) => setUserSearchQuery(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2 bg-[#07110D] border border-emerald-900 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+
+                <div className="text-xs text-slate-400 flex items-center gap-3">
+                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400"></span> ওনার: পূর্ণ নিয়ন্ত্রণ</span>
+                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-400"></span> এডমিন: ম্যানেজমেন্ট</span>
+                  <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-slate-500"></span> ইউজার: প্লেয়ার অনলি</span>
+                </div>
+              </div>
+
+              {/* Users List Grid */}
+              <div className="space-y-2 max-h-72 overflow-y-auto no-scrollbar">
+                {cloudUsers
+                  .filter(u => 
+                    u.phone.toLowerCase().includes(userSearchQuery.toLowerCase()) || 
+                    u.username.toLowerCase().includes(userSearchQuery.toLowerCase()) ||
+                    u.id.toLowerCase().includes(userSearchQuery.toLowerCase())
+                  )
+                  .map(u => {
+                    const isSelf = u.phone === user.phone || u.id === user.id;
+                    return (
+                      <div 
+                        key={u.id || u.phone} 
+                        className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+                          isSelf 
+                            ? 'bg-[#07110D] border-emerald-500/50' 
+                            : 'bg-[#07110D]/70 border-emerald-950 hover:border-emerald-900'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <img 
+                            src={u.avatar || user.avatar} 
+                            alt="User Avatar" 
+                            className="w-9 h-9 rounded-full object-cover border border-emerald-800" 
+                          />
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-white font-mono">{u.phone}</span>
+                              {isSelf && (
+                                <span className="bg-emerald-950 text-emerald-400 border border-emerald-700/60 text-[10px] font-bold px-1.5 py-0.2 rounded">
+                                  আপনি (Current)
+                                </span>
+                              )}
+                              <span className="text-slate-400 text-[11px]">({u.username})</span>
+                            </div>
+                            <div className="text-[11px] text-slate-400 flex items-center gap-2 mt-0.5">
+                              <span>ব্যালেন্স: <b className="text-[#FFC857]">৳{(u.balance || 0).toFixed(2)}</b></span>
+                              <span>• VIP: <b className="text-amber-400">Lv{u.vipLevel || 1}</b></span>
+                              <span>• ID: <span className="font-mono text-emerald-300">{u.id}</span></span>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Role Badge and Control */}
+                        <div className="flex items-center gap-2 self-end sm:self-center">
+                          {/* Current Role Indicator */}
+                          <div className={`px-2.5 py-1 rounded-lg border font-bold text-xs flex items-center gap-1.5 ${
+                            u.role === 'owner'
+                              ? 'bg-amber-400/20 text-amber-300 border-amber-400/50 shadow-[0_0_10px_rgba(251,191,36,0.2)]'
+                              : u.role === 'admin'
+                              ? 'bg-emerald-500/20 text-[#00E676] border-emerald-500/40'
+                              : 'bg-slate-800/80 text-slate-300 border-slate-700'
+                          }`}>
+                            {u.role === 'owner' && <Crown size={13} className="text-amber-400" />}
+                            {u.role === 'admin' && <ShieldCheck size={13} className="text-emerald-400" />}
+                            {(!u.role || u.role === 'user') && <User size={13} className="text-slate-400" />}
+                            <span>
+                              {u.role === 'owner' ? 'ওনার (Owner)' : u.role === 'admin' ? 'এডমিন (Admin)' : 'ইউজার (User)'}
+                            </span>
+                          </div>
+
+                          {/* Role Changer Dropdown (Only Owner Can Change Roles) */}
+                          {user.role === 'owner' ? (
+                            <select
+                              value={u.role || 'user'}
+                              onChange={(e) => handleRoleChange(u.phone || u.id, e.target.value as UserRole)}
+                              className="bg-[#10221A] border border-emerald-700/60 rounded-lg px-2 py-1 text-xs text-white font-medium focus:outline-none focus:border-amber-400 cursor-pointer"
+                            >
+                              <option value="user">👤 ইউজার (User)</option>
+                              <option value="admin">🛡️ এডমিন (Admin)</option>
+                              <option value="owner">👑 ওনার (Owner)</option>
+                            </select>
+                          ) : (
+                            <span className="text-[10px] text-slate-500 italic hidden sm:inline">
+                              (শুধুমাত্র Owner পরিবর্তন করতে পারেন)
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+
+            {/* Active User Live Ledger Inspector */}
+            <div className="bg-[#10221A] p-4 sm:p-5 rounded-2xl border border-emerald-900">
+              <h4 className="text-sm font-bold text-[#FFC857] mb-3 flex items-center gap-2">
+                <FileText size={16} />
+                <span>বর্তমান সেশনের লাইভ লেজার রেকর্ড ও ট্রানজাকশন হিস্ট্রি ({user.phone})</span>
+              </h4>
+              
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs mb-4">
                 <div className="bg-[#07110D] p-3 rounded-xl border border-emerald-900">
                   <span className="text-slate-400 block">প্লেয়ার নম্বর:</span>
@@ -248,13 +444,12 @@ export const AdminDashboard: React.FC = () => {
                   <span className="font-mono font-bold text-amber-400 text-sm">৳ {user.turnoverRequired.toFixed(2)}</span>
                 </div>
                 <div className="bg-[#07110D] p-3 rounded-xl border border-emerald-900">
-                  <span className="text-slate-400 block">নিরাপত্তা স্তর:</span>
+                  <span className="text-slate-400 block">নিরাপত্তা স্কোর:</span>
                   <span className="font-mono font-bold text-[#00E676] text-sm">{user.securityScore}% (OK)</span>
                 </div>
               </div>
 
-              <h4 className="text-xs font-bold text-slate-300 mb-2">সাম্প্রতিক লেজার লেনদেন:</h4>
-              <div className="space-y-1.5 max-h-60 overflow-y-auto no-scrollbar">
+              <div className="space-y-1.5 max-h-52 overflow-y-auto no-scrollbar">
                 {ledger.map(entry => (
                   <div key={entry.id} className="p-2.5 rounded-xl bg-[#07110D] border border-emerald-950 flex justify-between items-center text-xs">
                     <div>

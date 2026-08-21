@@ -1,7 +1,7 @@
 // Import the functions you need from the SDKs you need
 import { initializeApp, getApps, getApp } from "firebase/app";
 import { getAnalytics, isSupported } from "firebase/analytics";
-import { getAuth } from "firebase/auth";
+import { getAuth, signInAnonymously, onAuthStateChanged, User } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 
 // Your web app's Firebase configuration
@@ -22,6 +22,22 @@ export const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfi
 // Initialize Firebase Auth & Firestore
 export const auth = getAuth(app);
 export const db = getFirestore(app);
+
+// Authenticate session seamlessly to satisfy Firestore security rules
+export const ensureFirebaseAuth = async (): Promise<User | null> => {
+  if (auth.currentUser) return auth.currentUser;
+  try {
+    const cred = await signInAnonymously(auth);
+    return cred.user;
+  } catch (err) {
+    // If anonymous auth is disabled on console, proceed gracefully
+    return null;
+  }
+};
+
+if (typeof window !== "undefined") {
+  ensureFirebaseAuth().catch(() => {});
+}
 
 // Initialize Analytics safely in browser environments
 export let analytics: ReturnType<typeof getAnalytics> | null = null;

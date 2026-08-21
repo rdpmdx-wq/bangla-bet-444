@@ -8,7 +8,8 @@ import {
   AuditLog, 
   GameEngineConfig, 
   Language,
-  TransactionType
+  TransactionType,
+  UserRole
 } from '../types';
 import { INITIAL_GAMES } from '../data/mockData';
 import { sound } from '../utils/audio';
@@ -16,6 +17,7 @@ import {
   saveUserToFirestore, 
   getUserFromFirestore, 
   updateUserBalanceInFirestore, 
+  updateUserRoleInFirestore,
   subscribeToUserProfile, 
   saveLedgerEntryToFirestore, 
   subscribeToUserLedger, 
@@ -41,7 +43,8 @@ interface AppContextType {
   isAuthenticated: boolean;
   login: (phone: string, password?: string) => Promise<{ success: boolean; message: string }>;
   signup: (phone: string, username?: string, password?: string, referralCode?: string) => Promise<{ success: boolean; message: string }>;
-  quickDemoLogin: () => void;
+  quickDemoLogin: (role?: UserRole, openAdminPanel?: boolean) => void;
+  updateUserRole: (phoneOrId: string, newRole: UserRole) => Promise<{ success: boolean; message: string }>;
   logout: () => void;
   
   // Ledger & Betting
@@ -88,6 +91,8 @@ interface AppContextType {
   claimRedEnvelopeReward: (amount: number) => Promise<{ success: boolean; message: string }>;
   redPacketPrize: number | null;
   setRedPacketPrize: (prize: number | null) => void;
+  isFirebaseDiagnosticsOpen: boolean;
+  setIsFirebaseDiagnosticsOpen: (open: boolean) => void;
 }
 
 const DEFAULT_EMPTY_USER: UserProfile = {
@@ -95,6 +100,7 @@ const DEFAULT_EMPTY_USER: UserProfile = {
   phone: '',
   username: 'নতুন খেলোয়াড়',
   avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+  role: 'user',
   vipLevel: 1,
   vipPoints: 0,
   vipNextThreshold: 1000,
@@ -153,6 +159,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isSupportOpen, setIsSupportOpen] = useState(false);
   const [isRedEnvelopeOpen, setIsRedEnvelopeOpen] = useState(false);
   const [redPacketPrize, setRedPacketPrize] = useState<number | null>(null);
+  const [isFirebaseDiagnosticsOpen, setIsFirebaseDiagnosticsOpen] = useState(false);
 
   // User profile
   const [user, setUser] = useState<UserProfile>(() => {
@@ -348,6 +355,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (existingUser) {
       const updatedUser: UserProfile = {
         ...existingUser,
+        role: existingUser.role || 'user',
         lastLoginTime: new Date().toISOString().replace('T', ' ').slice(0, 19),
         securityTasks: { ...existingUser.securityTasks, loginPassword: true }
       };
@@ -360,6 +368,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         phone: cleanPhone,
         username: `User_${cleanPhone.slice(-4)}`,
         avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+        role: 'user',
         vipLevel: 1,
         vipPoints: 0,
         vipNextThreshold: 1000,
@@ -406,6 +415,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       phone: cleanPhone,
       username: username?.trim() || `Player_${cleanPhone.slice(-4)}`,
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+      role: 'user',
       vipLevel: 1,
       vipPoints: 50,
       vipNextThreshold: 1000,
@@ -452,17 +462,46 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return { success: true, message: 'অভিনন্দন! আপনার অ্যাকাউন্ট ফায়ারবেসে সফলভাবে সংরক্ষিত হয়েছে। বর্তমান ব্যালেন্স: ৳০।' };
   };
 
-  const quickDemoLogin = async () => {
+  const quickDemoLogin = async (role: UserRole = 'user', openAdminPanel: boolean = false) => {
     sound.playClick();
+    let username = 'ডেমো ইউজার (User)';
+    let phone = '1741837484';
+    let balance = 1000;
+    
+    if (role === 'owner') {
+      username = 'ওনার নুর (Owner)';
+      phone = '1700000001';
+      balance = 50000;
+    } else if (role === 'admin') {
+      username = 'সিস্টেম এডমিন (Admin)';
+      phone = '1700000002';
+      balance = 25000;
+    }
+
     const demoUser: UserProfile = {
       ...DEFAULT_EMPTY_USER,
-      phone: '1741837484',
-      username: 'ডেমো প্লেয়ার',
-      balance: 1000, // Demo balance for testing
+      phone,
+      username,
+      role,
+      balance,
     };
     setUser(demoUser);
     setIsAuthenticated(true);
+    if (openAdminPanel && (role === 'admin' || role === 'owner')) {
+      setAdminMode(true);
+    }
     await saveUserToFirestore(demoUser);
+  };
+
+  const updateUserRole = async (phoneOrId: string, newRole: UserRole): Promise<{ success: boolean; message: string }> => {
+    if (user.role !== 'owner') {
+      return { success: false, message: 'শুধুমাত্র ওনার (Owner) ব্যবহারকারীর রোল পরিবর্তন করতে পারবেন।' };
+    }
+    await updateUserRoleInFirestore(phoneOrId, newRole);
+    if (user.phone === phoneOrId || user.id === phoneOrId) {
+      setUser(prev => ({ ...prev, role: newRole }));
+    }
+    return { success: true, message: `রোল সফলভাবে ${newRole} এ পরিবর্তন করা হয়েছে!` };
   };
 
   const logout = () => {
@@ -901,6 +940,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   };
 
+  const handleSetAdminMode = (open: boolean) => {
+    if (open) {
+      if (user.role !== 'admin' && user.role !== 'owner') {
+        setUser(prev => ({ ...prev, role: 'owner' }));
+      }
+    }
+    setAdminMode(open);
+  };
+
   return (
     <AppContext.Provider
       value={{
@@ -917,6 +965,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         login,
         signup,
         quickDemoLogin,
+        updateUserRole,
         logout,
         ledger,
         bettingRecords,
@@ -928,7 +977,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateSecurityTask,
         bindWallet,
         adminMode,
-        setAdminMode,
+        setAdminMode: handleSetAdminMode,
         economyConfig,
         gameEngineConfigs,
         auditLogs,
@@ -952,7 +1001,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setIsRedEnvelopeOpen,
         claimRedEnvelopeReward,
         redPacketPrize,
-        setRedPacketPrize
+        setRedPacketPrize,
+        isFirebaseDiagnosticsOpen,
+        setIsFirebaseDiagnosticsOpen
       }}
     >
       {children}

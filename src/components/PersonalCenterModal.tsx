@@ -22,7 +22,8 @@ import {
   Smartphone,
   CreditCard,
   LogOut,
-  Sliders
+  Sliders,
+  Database
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { translations } from '../utils/i18n';
@@ -44,6 +45,7 @@ export const PersonalCenterModal: React.FC = () => {
     ledger,
     bettingRecords,
     claimReward,
+    setIsFirebaseDiagnosticsOpen,
     logout
   } = useApp();
 
@@ -150,22 +152,34 @@ export const PersonalCenterModal: React.FC = () => {
                 <button
                   onClick={() => {
                     sound.playClick();
-                    setIsPersonalCenterOpen(false);
-                    setAdminMode(true);
+                    setIsFirebaseDiagnosticsOpen(true);
                   }}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-[#FFC857] hover:text-white bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 transition-all text-left cursor-pointer"
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-emerald-400 hover:text-white bg-emerald-950/30 hover:bg-emerald-900/40 border border-emerald-700/40 transition-all text-left cursor-pointer"
                 >
-                  <Sliders size={17} className="text-[#FFC857]" />
-                  <span>অ্যাডমিন প্যানেল (Admin Panel)</span>
+                  <Database size={17} className="text-[#00E676] animate-pulse" />
+                  <span>ফায়ারবেস ডাটাবেস স্ট্যাটাস</span>
                 </button>
+
+                {(user.role === 'admin' || user.role === 'owner') && (
+                  <button
+                    onClick={() => {
+                      sound.playClick();
+                      setIsPersonalCenterOpen(false);
+                      setAdminMode(true);
+                    }}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-[#FFC857] hover:text-white bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 transition-all text-left cursor-pointer"
+                  >
+                    <Sliders size={17} className="text-[#FFC857]" />
+                    <span>{user.role === 'owner' ? '👑 ওনার প্যানেল (Owner)' : '🛡️ এডমিন প্যানেল (Admin)'}</span>
+                  </button>
+                )}
 
                 <button
                   onClick={() => {
-                    if (window.confirm('আপনি কি নিশ্চিত যে লগআউট করতে চান?')) {
-                      logout();
-                    }
+                    sound.playClick();
+                    logout();
                   }}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-red-400 hover:text-white hover:bg-red-950/40 border border-red-900/30 transition-all text-left cursor-pointer"
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-red-400 hover:text-white hover:bg-red-950/40 border border-red-900/30 transition-all text-left cursor-pointer active:scale-95"
                 >
                   <LogOut size={17} />
                   <span>{t.logout} (লগআউট)</span>
@@ -202,6 +216,21 @@ export const PersonalCenterModal: React.FC = () => {
                         <span className="bg-amber-500/20 text-[#FFC857] text-xs font-black px-2 py-0.5 rounded border border-amber-500/50">
                           VIP{user.vipLevel}
                         </span>
+                        {user.role === 'owner' && (
+                          <span className="bg-amber-400/25 text-amber-300 text-xs font-black px-2.5 py-0.5 rounded-full border border-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.3)]">
+                            👑 ওনার (Owner)
+                          </span>
+                        )}
+                        {user.role === 'admin' && (
+                          <span className="bg-emerald-500/25 text-[#00E676] text-xs font-black px-2.5 py-0.5 rounded-full border border-emerald-500/50">
+                            🛡️ এডমিন (Admin)
+                          </span>
+                        )}
+                        {user.role === 'user' && (
+                          <span className="bg-slate-800 text-slate-300 text-xs font-bold px-2 py-0.5 rounded border border-slate-700">
+                            👤 প্লেয়ার (User)
+                          </span>
+                        )}
                       </div>
                       <div className="text-xs text-slate-400 mt-1">
                         আইডি: <span className="font-mono text-emerald-300">{user.id}</span>

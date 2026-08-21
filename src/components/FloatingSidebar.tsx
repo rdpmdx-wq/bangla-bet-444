@@ -12,7 +12,7 @@ import { useApp } from '../context/AppContext';
 import { sound } from '../utils/audio';
 
 export const FloatingSidebar: React.FC = () => {
-  const { setIsSupportOpen, setIsRedEnvelopeOpen, setAdminMode } = useApp();
+  const { user, setIsSupportOpen, setIsRedEnvelopeOpen, setAdminMode } = useApp();
 
   const scrollToTop = () => {
     sound.playClick();
@@ -81,7 +81,7 @@ export const FloatingSidebar: React.FC = () => {
           sound.playClick();
           setAdminMode(true);
         }}
-        className="p-3 rounded-2xl bg-[#0C1913] text-[#FFC857] hover:bg-amber-500 hover:text-black border border-amber-500/40 shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer"
+        className="p-3 rounded-2xl bg-amber-500/20 text-[#FFC857] hover:bg-amber-500 hover:text-black border border-amber-500/60 shadow-[0_0_15px_rgba(255,200,87,0.25)] hover:scale-105 active:scale-95 transition-all cursor-pointer"
         title="Admin Control Panel"
       >
         <Sliders size={18} />

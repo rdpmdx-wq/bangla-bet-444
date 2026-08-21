@@ -14,7 +14,8 @@ import {
   Eye,
   EyeOff,
   Plus,
-  LogOut
+  LogOut,
+  Database
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { translations } from '../utils/i18n';
@@ -33,6 +34,8 @@ export const Header: React.FC = () => {
     setIsWithdrawOpen,
     setIsPersonalCenterOpen,
     setPersonalCenterActiveTab,
+    isFirebaseDiagnosticsOpen,
+    setIsFirebaseDiagnosticsOpen,
     logout
   } = useApp();
 
@@ -190,18 +193,17 @@ export const Header: React.FC = () => {
             </span>
           </button>
 
-          {/* Admin Panel Option Button */}
+          {/* Dedicated Admin Panel Access Button */}
           <button
             onClick={() => {
               sound.playClick();
               setAdminMode(true);
             }}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-[#FFC857] hover:text-white border border-amber-500/40 font-bold text-xs sm:text-sm active:scale-95 shadow-sm transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500/20 to-amber-600/20 hover:from-amber-500/30 hover:to-amber-600/30 text-[#FFC857] hover:text-white border border-amber-500/50 font-bold text-xs sm:text-sm active:scale-95 shadow-[0_0_12px_rgba(255,200,87,0.15)] transition-all cursor-pointer"
             title="অ্যাডমিন প্যানেল (Admin Panel)"
           >
             <Sliders size={15} className="text-[#FFC857]" />
-            <span className="hidden sm:inline">অ্যাডমিন প্যানেল</span>
-            <span className="sm:hidden">অ্যাডমিন</span>
+            <span className="font-extrabold tracking-wide">অ্যাডমিন প্যানেল</span>
           </button>
 
           {/* User Profile Avatar Circle matching Immersive UI */}
@@ -223,11 +225,10 @@ export const Header: React.FC = () => {
           {/* Logout Button */}
           <button
             onClick={() => {
-              if (window.confirm('আপনি কি লগআউট করতে চান?')) {
-                logout();
-              }
+              sound.playClick();
+              logout();
             }}
-            className="p-2 rounded-xl bg-[#07110D] text-[#91A49B] hover:text-red-400 hover:bg-[#10221A] border border-[#1A2E26] transition-colors"
+            className="p-2 rounded-xl bg-[#07110D] text-[#91A49B] hover:text-red-400 hover:bg-[#10221A] border border-[#1A2E26] transition-colors cursor-pointer active:scale-95"
             title="লগআউট (Logout)"
           >
             <LogOut size={16} />

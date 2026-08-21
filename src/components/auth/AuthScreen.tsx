@@ -13,7 +13,8 @@ import {
   Globe,
   Headphones,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Database
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { translations } from '../../utils/i18n';
@@ -26,7 +27,8 @@ export const AuthScreen: React.FC = () => {
     quickDemoLogin, 
     language, 
     setLanguage, 
-    setIsSupportOpen 
+    setIsSupportOpen,
+    setIsFirebaseDiagnosticsOpen
   } = useApp();
   const t = translations[language];
 
@@ -103,7 +105,20 @@ export const AuthScreen: React.FC = () => {
         </div>
 
         {/* Right tools */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
+          {/* Firebase Diagnostic Trigger */}
+          <button
+            onClick={() => {
+              sound.playClick();
+              setIsFirebaseDiagnosticsOpen(true);
+            }}
+            className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-950/50 hover:bg-emerald-900/60 border border-emerald-700/60 text-xs font-bold text-emerald-400 hover:text-white transition-colors cursor-pointer"
+            title="ফায়ারবেস ক্লাউড স্ট্যাটাস চেক করুন"
+          >
+            <Database size={13} className="text-[#00E676] animate-pulse" />
+            <span className="hidden xs:inline">Firebase Status</span>
+          </button>
+
           {/* Language Selector */}
           <button
             onClick={() => {
@@ -341,18 +356,6 @@ export const AuthScreen: React.FC = () => {
               )}
             </button>
           </form>
-
-          {/* Quick Demo Access Button */}
-          <div className="mt-5 pt-4 border-t border-[#1A2E26]">
-            <button
-              type="button"
-              onClick={quickDemoLogin}
-              className="w-full py-2.5 rounded-xl bg-[#10221A] hover:bg-[#162E23] text-[#FFC857] hover:text-white border border-amber-500/30 text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm active:scale-95"
-            >
-              <Zap size={15} className="text-[#FFC857] fill-[#FFC857]" />
-              <span>⚡ ১-ক্লিকে ডেমো অ্যাকাউন্টে সরাসরি খেলুন (Instant Play)</span>
-            </button>
-          </div>
 
           {/* Security Guarantee Badges */}
           <div className="mt-5 pt-3 border-t border-[#1A2E26]/60 flex items-center justify-between text-[11px] text-[#91A49B]">

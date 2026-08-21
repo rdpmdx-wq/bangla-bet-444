@@ -13,6 +13,7 @@ import { WithdrawModal } from './components/WithdrawModal';
 import { GoldenEggModal } from './components/GoldenEggModal';
 import { RedEnvelopeRainModal } from './components/RedEnvelopeRainModal';
 import { SupportChatModal } from './components/SupportChatModal';
+import { FirebaseDiagnosticsModal } from './components/FirebaseDiagnosticsModal';
 import { Footer } from './components/Footer';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 import { AdminHeader } from './components/admin/AdminHeader';
@@ -25,7 +26,16 @@ import { ArrowLeft } from 'lucide-react';
 import { sound } from './utils/audio';
 
 const MainLayout: React.FC = () => {
-  const { adminMode, activeCategory, activeGameId, setActiveGameId, isAuthenticated } = useApp();
+  const { 
+    user,
+    adminMode, 
+    activeCategory, 
+    activeGameId, 
+    setActiveGameId, 
+    isAuthenticated,
+    isFirebaseDiagnosticsOpen,
+    setIsFirebaseDiagnosticsOpen
+  } = useApp();
 
   // First step: Login or Sign Up screen
   if (!isAuthenticated) {
@@ -33,11 +43,15 @@ const MainLayout: React.FC = () => {
       <>
         <AuthScreen />
         <SupportChatModal />
+        <FirebaseDiagnosticsModal 
+          isOpen={isFirebaseDiagnosticsOpen} 
+          onClose={() => setIsFirebaseDiagnosticsOpen(false)} 
+        />
       </>
     );
   }
 
-  // When Admin Panel is opened, show only the dedicated Admin Interface
+  // When Admin Panel is opened, render the Admin Interface
   if (adminMode) {
     return (
       <div className="min-h-screen bg-[#07110D] text-[#F5F7F6] font-sans selection:bg-amber-500 selection:text-black flex flex-col justify-between">
@@ -48,8 +62,12 @@ const MainLayout: React.FC = () => {
           </main>
         </div>
         <footer className="py-4 text-center text-xs text-[#91A49B] border-t border-[#1A2E26] bg-[#0C1913]">
-          <p>BANGLA BET 444 Admin Control • Secure Cloud Session Active</p>
+          <p>BANGLA BET 444 Admin Control • Secure Cloud Session Active ({user.role === 'owner' ? '👑 Owner' : '🛡️ Admin'})</p>
         </footer>
+        <FirebaseDiagnosticsModal 
+          isOpen={isFirebaseDiagnosticsOpen} 
+          onClose={() => setIsFirebaseDiagnosticsOpen(false)} 
+        />
       </div>
     );
   }
@@ -126,6 +144,10 @@ const MainLayout: React.FC = () => {
       <GoldenEggModal />
       <RedEnvelopeRainModal />
       <SupportChatModal />
+      <FirebaseDiagnosticsModal 
+        isOpen={isFirebaseDiagnosticsOpen} 
+        onClose={() => setIsFirebaseDiagnosticsOpen(false)} 
+      />
     </div>
   );
 };

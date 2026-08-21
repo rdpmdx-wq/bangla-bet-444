@@ -1,10 +1,12 @@
 export type Language = 'bn' | 'en';
+export type UserRole = 'user' | 'admin' | 'owner';
 
 export interface UserProfile {
   id: string;
   phone: string;
   username: string;
   avatar: string;
+  role: UserRole;
   vipLevel: number;
   vipPoints: number;
   vipNextThreshold: number;
