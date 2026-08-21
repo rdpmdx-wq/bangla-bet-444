@@ -51,8 +51,8 @@ const MainLayout: React.FC = () => {
     );
   }
 
-  // When Admin Panel is opened, render the Admin Interface
-  if (adminMode) {
+  // When Admin Panel is opened, show only if user has admin or owner role
+  if (adminMode && (user.role === 'admin' || user.role === 'owner')) {
     return (
       <div className="min-h-screen bg-[#07110D] text-[#F5F7F6] font-sans selection:bg-amber-500 selection:text-black flex flex-col justify-between">
         <div>

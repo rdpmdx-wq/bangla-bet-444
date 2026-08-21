@@ -943,7 +943,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const handleSetAdminMode = (open: boolean) => {
     if (open) {
       if (user.role !== 'admin' && user.role !== 'owner') {
-        setUser(prev => ({ ...prev, role: 'owner' }));
+        sound.playError();
+        return;
       }
     }
     setAdminMode(open);

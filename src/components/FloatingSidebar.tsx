@@ -75,17 +75,19 @@ export const FloatingSidebar: React.FC = () => {
         <Phone size={18} className="fill-black" />
       </a>
 
-      {/* Admin Panel Floating Button */}
-      <button
-        onClick={() => {
-          sound.playClick();
-          setAdminMode(true);
-        }}
-        className="p-3 rounded-2xl bg-amber-500/20 text-[#FFC857] hover:bg-amber-500 hover:text-black border border-amber-500/60 shadow-[0_0_15px_rgba(255,200,87,0.25)] hover:scale-105 active:scale-95 transition-all cursor-pointer"
-        title="Admin Control Panel"
-      >
-        <Sliders size={18} />
-      </button>
+      {/* Admin Panel Floating Button - Accessible ONLY by admin and owner */}
+      {(user.role === 'admin' || user.role === 'owner') && (
+        <button
+          onClick={() => {
+            sound.playClick();
+            setAdminMode(true);
+          }}
+          className="p-3 rounded-2xl bg-amber-500/20 text-[#FFC857] hover:bg-amber-500 hover:text-black border border-amber-500/60 shadow-[0_0_15px_rgba(255,200,87,0.25)] hover:scale-105 active:scale-95 transition-all cursor-pointer"
+          title={user.role === 'owner' ? 'Owner Control Panel' : 'Admin Control Panel'}
+        >
+          <Sliders size={18} />
+        </button>
+      )}
 
       {/* Back to Top */}
       <button

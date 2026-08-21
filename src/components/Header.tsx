@@ -193,18 +193,22 @@ export const Header: React.FC = () => {
             </span>
           </button>
 
-          {/* Dedicated Admin Panel Access Button */}
-          <button
-            onClick={() => {
-              sound.playClick();
-              setAdminMode(true);
-            }}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500/20 to-amber-600/20 hover:from-amber-500/30 hover:to-amber-600/30 text-[#FFC857] hover:text-white border border-amber-500/50 font-bold text-xs sm:text-sm active:scale-95 shadow-[0_0_12px_rgba(255,200,87,0.15)] transition-all cursor-pointer"
-            title="অ্যাডমিন প্যানেল (Admin Panel)"
-          >
-            <Sliders size={15} className="text-[#FFC857]" />
-            <span className="font-extrabold tracking-wide">অ্যাডমিন প্যানেল</span>
-          </button>
+          {/* Admin Panel Access Button - Only visible if role is admin or owner */}
+          {(user.role === 'admin' || user.role === 'owner') && (
+            <button
+              onClick={() => {
+                sound.playClick();
+                setAdminMode(true);
+              }}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500/20 to-amber-600/20 hover:from-amber-500/30 hover:to-amber-600/30 text-[#FFC857] hover:text-white border border-amber-500/50 font-bold text-xs sm:text-sm active:scale-95 shadow-[0_0_12px_rgba(255,200,87,0.15)] transition-all cursor-pointer"
+              title="অ্যাডমিন প্যানেল (Admin Panel)"
+            >
+              <Sliders size={15} className="text-[#FFC857]" />
+              <span className="font-extrabold tracking-wide">
+                {user.role === 'owner' ? '👑 ওনার প্যানেল' : '🛡️ অ্যাডমিন প্যানেল'}
+              </span>
+            </button>
+          )}
 
           {/* User Profile Avatar Circle matching Immersive UI */}
           <button
