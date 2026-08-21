@@ -13,7 +13,8 @@ import {
   RefreshCw,
   Eye,
   EyeOff,
-  Plus
+  Plus,
+  LogOut
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { translations } from '../utils/i18n';
@@ -31,7 +32,8 @@ export const Header: React.FC = () => {
     setIsDepositOpen,
     setIsWithdrawOpen,
     setIsPersonalCenterOpen,
-    setPersonalCenterActiveTab
+    setPersonalCenterActiveTab,
+    logout
   } = useApp();
 
   const t = translations[language];
@@ -88,24 +90,12 @@ export const Header: React.FC = () => {
           </button>
         </div>
 
-        {/* Security badge & Admin Portal Link */}
+        {/* Security badge */}
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5 text-[#91A49B] font-mono text-[11px]">
             <ShieldCheck size={13} className="text-[#00E676]" />
             <span className="hidden sm:inline">256-BIT SSL ENCRYPTED</span>
           </div>
-
-          <button
-            onClick={() => { sound.playClick(); setAdminMode(!adminMode); }}
-            className={`flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-xs font-bold transition-all ${
-              adminMode 
-                ? 'bg-[#FFC857] text-[#07110D] shadow-[0_0_15px_rgba(255,200,87,0.4)]' 
-                : 'bg-[#10221A] text-[#91A49B] hover:text-[#00E676] hover:bg-[#1A2E26] border border-[#1A2E26]'
-            }`}
-          >
-            <Sliders size={12} />
-            <span>{adminMode ? 'অ্যাডমিন বন্ধ করুন' : t.adminPanel}</span>
-          </button>
         </div>
       </div>
 
@@ -200,6 +190,20 @@ export const Header: React.FC = () => {
             </span>
           </button>
 
+          {/* Admin Panel Option Button */}
+          <button
+            onClick={() => {
+              sound.playClick();
+              setAdminMode(true);
+            }}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-[#FFC857] hover:text-white border border-amber-500/40 font-bold text-xs sm:text-sm active:scale-95 shadow-sm transition-all cursor-pointer"
+            title="অ্যাডমিন প্যানেল (Admin Panel)"
+          >
+            <Sliders size={15} className="text-[#FFC857]" />
+            <span className="hidden sm:inline">অ্যাডমিন প্যানেল</span>
+            <span className="sm:hidden">অ্যাডমিন</span>
+          </button>
+
           {/* User Profile Avatar Circle matching Immersive UI */}
           <button
             onClick={() => {
@@ -214,6 +218,19 @@ export const Header: React.FC = () => {
               alt="Avatar" 
               className="w-full h-full object-cover" 
             />
+          </button>
+
+          {/* Logout Button */}
+          <button
+            onClick={() => {
+              if (window.confirm('আপনি কি লগআউট করতে চান?')) {
+                logout();
+              }
+            }}
+            className="p-2 rounded-xl bg-[#07110D] text-[#91A49B] hover:text-red-400 hover:bg-[#10221A] border border-[#1A2E26] transition-colors"
+            title="লগআউট (Logout)"
+          >
+            <LogOut size={16} />
           </button>
         </div>
       </div>

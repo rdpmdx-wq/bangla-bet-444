@@ -9,8 +9,38 @@ export const GamesGrid: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedProvider, setSelectedProvider] = useState<string>('all');
 
+  const getCategoryTitle = () => {
+    switch (activeCategory) {
+      case 'home':
+        return 'সমস্ত ফিচার্ড গেম (All Featured Games)';
+      case 'hot':
+        return '🔥 হট ও সুপার ট্রেন্ডিং গেম (Hot & Trending Games)';
+      case 'slots':
+        return '🎰 স্লট মেশিন গেমস (Slots Collection)';
+      case 'fishing':
+        return '🎣 ফিশিং হান্টার গেমস (Fishing Arcade)';
+      case 'live':
+        return '🎥 লাইভ ডিলার ক্যাসিনো (Live Casino)';
+      case 'sports':
+        return '⚽ স্পোর্টস বেটিং (Sportsbook)';
+      case 'esports':
+        return '🎮 ই-স্পোর্টস টুর্নামেন্ট (E-Sports)';
+      case 'poker':
+        return '♠️ পোকার ও টেবিল গেম (Poker & Cards)';
+      case 'lottery':
+        return '🎟️ লটারি ও কেনো (Lottery)';
+      default:
+        return 'গেম কালেকশন (Game Collection)';
+    }
+  };
+
   const filteredGames = INITIAL_GAMES.filter(game => {
-    const matchesCategory = activeCategory === 'hot' ? true : game.category === activeCategory;
+    const matchesCategory = 
+      activeCategory === 'home' 
+        ? true 
+        : activeCategory === 'hot' 
+        ? (Boolean(game.isHot) || game.category === 'hot') 
+        : game.category === activeCategory;
     const matchesSearch = game.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
                           game.nameBn.includes(searchQuery);
     const matchesProvider = selectedProvider === 'all' ? true : game.provider.toLowerCase().includes(selectedProvider.toLowerCase());
@@ -65,7 +95,7 @@ export const GamesGrid: React.FC = () => {
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-lg sm:text-xl font-black text-white flex items-center gap-2.5">
           <span className="w-2 h-6 bg-[#00E676] rounded-full shadow-[0_0_8px_#00E676]"></span>
-          <span>জনপ্রিয় ট্রেন্ডিং গেম (Top Trending Games)</span>
+          <span>{getCategoryTitle()}</span>
         </h2>
         
         <div className="flex gap-2">

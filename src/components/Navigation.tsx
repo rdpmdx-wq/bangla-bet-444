@@ -33,7 +33,6 @@ export const Navigation: React.FC = () => {
   const navItems: NavItem[] = [
     { id: 'home', label: t.home, icon: <Home size={17} /> },
     { id: 'hot', label: t.hot, icon: <Flame size={17} className="text-[#FFC857]" /> },
-    { id: 'crash', label: t.crash, icon: <Plane size={17} className="text-[#00E676]" />, isHighlight: true },
     { id: 'slots', label: t.slots, icon: <Gamepad2 size={17} /> },
     { id: 'fishing', label: t.fishing, icon: <Fish size={17} /> },
     { id: 'live', label: t.live, icon: <Tv size={17} /> },
@@ -65,7 +64,7 @@ export const Navigation: React.FC = () => {
       <div className="max-w-7xl mx-auto px-2 sm:px-4">
         <div className="flex items-center overflow-x-auto no-scrollbar py-2.5 gap-1.5 sm:gap-2">
           {navItems.map((item) => {
-            const isActive = activeCategory === item.id || (item.id === 'home' && activeCategory === 'hot');
+            const isActive = activeCategory === item.id;
             return (
               <button
                 key={item.id}
@@ -74,21 +73,8 @@ export const Navigation: React.FC = () => {
                   if (item.onClick) {
                     item.onClick();
                   } else {
-                    if (item.id === 'home') {
-                      setActiveCategory('hot');
-                      setActiveGameId(null);
-                    } else {
-                      setActiveCategory(item.id as GameCategory);
-                      if (item.id === 'crash') {
-                        setActiveGameId('crash-444');
-                      } else if (item.id === 'slots') {
-                        setActiveGameId('slot-bangla-777');
-                      } else if (item.id === 'fishing') {
-                        setActiveGameId('fishing-ocean-hunt');
-                      } else {
-                        setActiveGameId(null);
-                      }
-                    }
+                    setActiveCategory(item.id as GameCategory);
+                    setActiveGameId(null);
                   }
                 }}
                 className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition-all cursor-pointer ${
@@ -101,9 +87,6 @@ export const Navigation: React.FC = () => {
               >
                 <span>{item.icon}</span>
                 <span>{item.label}</span>
-                {item.id === 'crash' && (
-                  <span className="w-1.5 h-1.5 bg-[#FFC857] rounded-full animate-pulse"></span>
-                )}
               </button>
             );
           })}

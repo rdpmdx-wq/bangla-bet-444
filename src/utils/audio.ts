@@ -53,6 +53,32 @@ class SoundEngine {
     }
   }
 
+  // Coin Chime
+  public playCoin() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    try {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(987.77, this.ctx.currentTime); // B5
+      osc.frequency.setValueAtTime(1318.51, this.ctx.currentTime + 0.08); // E6
+
+      gain.gain.setValueAtTime(0.18, this.ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.35);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+
+      osc.start();
+      osc.stop(this.ctx.currentTime + 0.35);
+    } catch {
+      // Audio error ignored
+    }
+  }
+
   // Jet Engine Ramp for Crash Game
   public playEnginePitch(multiplier: number) {
     if (this.isMuted) return;

@@ -5,13 +5,14 @@ import {
   Phone, 
   ArrowUp, 
   Gift, 
-  Sparkles 
+  Sparkles,
+  Sliders
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { sound } from '../utils/audio';
 
 export const FloatingSidebar: React.FC = () => {
-  const { setIsSupportOpen, setIsGoldenEggOpen, claimReward } = useApp();
+  const { setIsSupportOpen, setIsRedEnvelopeOpen, setAdminMode } = useApp();
 
   const scrollToTop = () => {
     sound.playClick();
@@ -19,10 +20,8 @@ export const FloatingSidebar: React.FC = () => {
   };
 
   const handleRedPacketClick = () => {
-    sound.playBigWin();
-    const luckyAmount = [55, 108, 388, 777, 1444][Math.floor(Math.random() * 5)];
-    claimReward(luckyAmount, 'bonus', `লাকি লাল খাম (Red Packet) বোনাস ৳${luckyAmount}`);
-    alert(`🎉 অভিনন্দন! আপনি লাকি লাল খাম (Red Envelope) খুলে ৳ ${luckyAmount} বোনাস পেয়েছেন!`);
+    sound.playClick();
+    setIsRedEnvelopeOpen(true);
   };
 
   return (
@@ -75,6 +74,18 @@ export const FloatingSidebar: React.FC = () => {
       >
         <Phone size={18} className="fill-black" />
       </a>
+
+      {/* Admin Panel Floating Button */}
+      <button
+        onClick={() => {
+          sound.playClick();
+          setAdminMode(true);
+        }}
+        className="p-3 rounded-2xl bg-[#0C1913] text-[#FFC857] hover:bg-amber-500 hover:text-black border border-amber-500/40 shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer"
+        title="Admin Control Panel"
+      >
+        <Sliders size={18} />
+      </button>
 
       {/* Back to Top */}
       <button

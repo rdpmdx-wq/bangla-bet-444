@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { 
   UserProfile, 
   LedgerEntry, 
@@ -12,6 +12,19 @@ import {
 } from '../types';
 import { INITIAL_GAMES } from '../data/mockData';
 import { sound } from '../utils/audio';
+import { 
+  saveUserToFirestore, 
+  getUserFromFirestore, 
+  updateUserBalanceInFirestore, 
+  subscribeToUserProfile, 
+  saveLedgerEntryToFirestore, 
+  subscribeToUserLedger, 
+  saveBettingRecordToFirestore, 
+  subscribeToUserBettingRecords, 
+  saveEconomyConfigToFirestore, 
+  saveAuditLogToFirestore, 
+  saveGameEngineConfigToFirestore 
+} from '../services/firebaseDb';
 
 interface AppContextType {
   user: UserProfile;
@@ -23,6 +36,13 @@ interface AppContextType {
   setActiveGameId: (id: string | null) => void;
   isSoundMuted: boolean;
   toggleSound: () => void;
+  
+  // Authentication
+  isAuthenticated: boolean;
+  login: (phone: string, password?: string) => Promise<{ success: boolean; message: string }>;
+  signup: (phone: string, username?: string, password?: string, referralCode?: string) => Promise<{ success: boolean; message: string }>;
+  quickDemoLogin: () => void;
+  logout: () => void;
   
   // Ledger & Betting
   ledger: LedgerEntry[];
@@ -63,55 +83,65 @@ interface AppContextType {
   setIsLuckyWheelOpen: (open: boolean) => void;
   isSupportOpen: boolean;
   setIsSupportOpen: (open: boolean) => void;
+  isRedEnvelopeOpen: boolean;
+  setIsRedEnvelopeOpen: (open: boolean) => void;
+  claimRedEnvelopeReward: (amount: number) => Promise<{ success: boolean; message: string }>;
   redPacketPrize: number | null;
   setRedPacketPrize: (prize: number | null) => void;
 }
 
-const INITIAL_USER: UserProfile = {
-  id: 'usr_741837484',
-  phone: '1741837484',
-  username: 'BanglaKing444',
+const DEFAULT_EMPTY_USER: UserProfile = {
+  id: 'usr_new',
+  phone: '',
+  username: 'নতুন খেলোয়াড়',
   avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
-  vipLevel: 2,
-  vipPoints: 1450,
-  vipNextThreshold: 3000,
-  joinDate: '2026-01-21',
-  lastLoginTime: '2026-08-19 14:02:25',
-  lastLoginIp: '37.111.224.157',
-  balance: 537.50,
-  turnoverRequired: 4.40,
-  turnoverCompleted: 15.60,
-  securityScore: 57,
+  vipLevel: 1,
+  vipPoints: 0,
+  vipNextThreshold: 1000,
+  joinDate: new Date().toISOString().slice(0, 10),
+  lastLoginTime: new Date().toISOString().replace('T', ' ').slice(0, 19),
+  lastLoginIp: '103.145.23.10',
+  balance: 0, // Balance starts at 0 for new users
+  turnoverRequired: 0,
+  turnoverCompleted: 0,
+  securityScore: 40,
   securityTasks: {
     personalInfo: false,
     loginPassword: true,
     bankAccount: false,
-    eWalletBind: true,
-    transactionPassword: true
+    eWalletBind: false,
+    transactionPassword: false
   },
-  boundWallets: {
-    bkash: '01741837484',
-    nagad: '01741837484'
-  }
+  boundWallets: {}
 };
 
 const INITIAL_ECONOMY: AdminEconomyConfig = {
   playerPoolPercent: 50,
   operatorPoolPercent: 50,
-  houseEdgePercent: 3.0,
-  lastUpdated: '2026-08-19 12:00:00',
-  updatedBy: 'SUPER_ADMIN_NUR',
+  houseEdgePercent: 3.5,
+  lastUpdated: new Date().toISOString().replace('T', ' ').slice(0, 19),
+  updatedBy: 'SYSTEM_GENESIS',
   version: 1
 };
 
-const AppContext = createContext<AppContextType | null>(null);
+const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [language, setLanguage] = useState<Language>('bn');
-  const [activeCategory, setActiveCategory] = useState<GameCategory>('hot');
+  const [activeCategory, setActiveCategory] = useState<GameCategory>('home');
   const [activeGameId, setActiveGameId] = useState<string | null>(null);
   const [isSoundMuted, setIsSoundMuted] = useState<boolean>(false);
   const [adminMode, setAdminMode] = useState<boolean>(false);
+
+  // Authentication State
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
+    try {
+      const savedAuth = localStorage.getItem('nurbet_is_authenticated');
+      return savedAuth === 'true';
+    } catch {
+      return false;
+    }
+  });
 
   // Modals state
   const [isPersonalCenterOpen, setIsPersonalCenterOpen] = useState(false);
@@ -121,36 +151,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isGoldenEggOpen, setIsGoldenEggOpen] = useState(false);
   const [isLuckyWheelOpen, setIsLuckyWheelOpen] = useState(false);
   const [isSupportOpen, setIsSupportOpen] = useState(false);
+  const [isRedEnvelopeOpen, setIsRedEnvelopeOpen] = useState(false);
   const [redPacketPrize, setRedPacketPrize] = useState<number | null>(null);
 
   // User profile
   const [user, setUser] = useState<UserProfile>(() => {
     try {
       const saved = localStorage.getItem('nurbet_user_state');
-      return saved ? JSON.parse(saved) : INITIAL_USER;
+      return saved ? JSON.parse(saved) : DEFAULT_EMPTY_USER;
     } catch {
-      return INITIAL_USER;
+      return DEFAULT_EMPTY_USER;
     }
   });
 
-  // Double entry ledger
+  // Ledger
   const [ledger, setLedger] = useState<LedgerEntry[]>(() => {
     try {
       const saved = localStorage.getItem('nurbet_ledger_state');
       if (saved) return JSON.parse(saved);
-      return [
-        {
-          id: 'TXN-9021',
-          timestamp: '2026-08-19 13:45:10',
-          type: 'deposit',
-          amount: 500,
-          balanceBefore: 37.50,
-          balanceAfter: 537.50,
-          description: 'বিকাশ ডিপোজিট সফল (TrxID: 9X2901LA)',
-          referenceId: 'DEP-89012',
-          status: 'completed'
-        }
-      ];
+      return [];
     } catch {
       return [];
     }
@@ -208,12 +227,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return [
         {
           id: 'AUD-001',
-          timestamp: '2026-08-19 12:00:00',
+          timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
           adminUser: 'SUPER_ADMIN_NUR',
-          action: 'POOL_DISTRIBUTION_UPDATE',
-          target: 'ECONOMY_CORE',
-          oldValue: 'Player 40% / Operator 60%',
-          newValue: 'Player 50% / Operator 50%',
+          action: 'FIREBASE_INITIALIZE',
+          target: 'FIREBASE_FIRESTORE',
+          oldValue: 'LOCAL_STORAGE',
+          newValue: 'CLOUD_FIRESTORE_ACTIVE',
           ipAddress: '103.145.23.8'
         }
       ];
@@ -222,137 +241,486 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   });
 
-  // Auto-sync to localStorage
+  // Subscribe to real-time Firebase changes when authenticated
+  useEffect(() => {
+    if (!isAuthenticated || !user.phone) return;
+
+    // Realtime User listener
+    const unsubUser = subscribeToUserProfile(user.phone, (remoteUser) => {
+      if (remoteUser) {
+        setUser(prev => ({
+          ...prev,
+          ...remoteUser,
+          // maintain valid numeric balance
+          balance: typeof remoteUser.balance === 'number' ? remoteUser.balance : 0
+        }));
+      }
+    });
+
+    // Realtime Ledger listener
+    const unsubLedger = subscribeToUserLedger(user.phone, (remoteLedger) => {
+      if (remoteLedger && remoteLedger.length > 0) {
+        setLedger(remoteLedger);
+      }
+    });
+
+    // Realtime Betting Records listener
+    const unsubBets = subscribeToUserBettingRecords(user.phone, (remoteBets) => {
+      if (remoteBets && remoteBets.length > 0) {
+        setBettingRecords(remoteBets);
+      }
+    });
+
+    return () => {
+      unsubUser();
+      unsubLedger();
+      unsubBets();
+    };
+  }, [isAuthenticated, user.phone]);
+
+  // Local storage backups
   useEffect(() => {
     try {
       localStorage.setItem('nurbet_user_state', JSON.stringify(user));
-      localStorage.setItem('nurbet_ledger_state', JSON.stringify(ledger));
-      localStorage.setItem('nurbet_betting_records', JSON.stringify(bettingRecords));
-      localStorage.setItem('nurbet_economy_config', JSON.stringify(economyConfig));
-      localStorage.setItem('nurbet_game_engine_configs', JSON.stringify(gameEngineConfigs));
-      localStorage.setItem('nurbet_audit_logs', JSON.stringify(auditLogs));
-    } catch {
-      // Storage error ignored
+    } catch (e) {
+      console.error(e);
     }
-  }, [user, ledger, bettingRecords, economyConfig, gameEngineConfigs, auditLogs]);
+  }, [user]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('nurbet_ledger_state', JSON.stringify(ledger));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [ledger]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('nurbet_betting_records', JSON.stringify(bettingRecords));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [bettingRecords]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('nurbet_economy_config', JSON.stringify(economyConfig));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [economyConfig]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('nurbet_game_engine_configs', JSON.stringify(gameEngineConfigs));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [gameEngineConfigs]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('nurbet_is_authenticated', isAuthenticated ? 'true' : 'false');
+    } catch (e) {
+      console.error(e);
+    }
+  }, [isAuthenticated]);
 
   const toggleSound = () => {
-    const isNowMuted = sound.toggleMute();
-    setIsSoundMuted(isNowMuted);
+    const nextState = !isSoundMuted;
+    setIsSoundMuted(nextState);
+    sound.setMuted(nextState);
   };
 
-  // Deposit Process (Double Entry Ledger)
-  const processDeposit = async (amount: number, method: string, trxId: string, senderNumber: string) => {
-    if (amount <= 0) {
-      return { success: false, message: 'Invalid deposit amount.' };
+  // Auth Operations with Firebase Integration
+  const login = async (phone: string, _password?: string): Promise<{ success: boolean; message: string }> => {
+    const cleanPhone = phone.trim().replace(/^0/, '');
+    if (!cleanPhone || cleanPhone.length < 9) {
+      return { success: false, message: 'অনুগ্রহ করে সঠিক মোবাইল নম্বর প্রদান করুন (যেমন: 017XXXXXXXX)' };
     }
-    const before = user.balance;
-    const after = before + amount;
 
-    const entry: LedgerEntry = {
-      id: `TXN-${Date.now()}`,
-      timestamp: new Date().toLocaleString(),
+    sound.playCoin();
+
+    // Check if user exists in Firestore
+    const existingUser = await getUserFromFirestore(cleanPhone);
+
+    if (existingUser) {
+      const updatedUser: UserProfile = {
+        ...existingUser,
+        lastLoginTime: new Date().toISOString().replace('T', ' ').slice(0, 19),
+        securityTasks: { ...existingUser.securityTasks, loginPassword: true }
+      };
+      setUser(updatedUser);
+      await saveUserToFirestore(updatedUser);
+    } else {
+      // Create new user with 0 balance in Firestore
+      const newUser: UserProfile = {
+        id: `usr_${cleanPhone.slice(-6)}`,
+        phone: cleanPhone,
+        username: `User_${cleanPhone.slice(-4)}`,
+        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+        vipLevel: 1,
+        vipPoints: 0,
+        vipNextThreshold: 1000,
+        joinDate: new Date().toISOString().slice(0, 10),
+        lastLoginTime: new Date().toISOString().replace('T', ' ').slice(0, 19),
+        lastLoginIp: '103.145.23.10',
+        balance: 0, // Balance is 0 on new account
+        turnoverRequired: 0,
+        turnoverCompleted: 0,
+        securityScore: 50,
+        securityTasks: {
+          personalInfo: false,
+          loginPassword: true,
+          bankAccount: false,
+          eWalletBind: false,
+          transactionPassword: false
+        },
+        boundWallets: {
+          bkash: `0${cleanPhone}`
+        }
+      };
+      setUser(newUser);
+      await saveUserToFirestore(newUser);
+    }
+
+    setIsAuthenticated(true);
+    return { success: true, message: 'সফলভাবে লগইন হয়েছে! ফায়ারবেস ক্লাউড সিঙ্ক সক্রিয়।' };
+  };
+
+  // Sign Up with 0 Initial Balance and Firestore persistence
+  const signup = async (phone: string, username?: string, _password?: string, referralCode?: string): Promise<{ success: boolean; message: string }> => {
+    const cleanPhone = phone.trim().replace(/^0/, '');
+    if (!cleanPhone || cleanPhone.length < 9) {
+      return { success: false, message: 'অনুগ্রহ করে সঠিক ১১ ডিজিটের মোবাইল নম্বর প্রদান করুন।' };
+    }
+
+    sound.playBigWin();
+    
+    // New Account always has 0 initial balance as requested
+    const initialBalance = 0;
+    
+    const newUser: UserProfile = {
+      id: `usr_${cleanPhone.slice(-6)}`,
+      phone: cleanPhone,
+      username: username?.trim() || `Player_${cleanPhone.slice(-4)}`,
+      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+      vipLevel: 1,
+      vipPoints: 50,
+      vipNextThreshold: 1000,
+      joinDate: new Date().toISOString().slice(0, 10),
+      lastLoginTime: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      lastLoginIp: '103.145.23.10',
+      balance: initialBalance, // 0 balance on account opening
+      turnoverRequired: 0,
+      turnoverCompleted: 0,
+      securityScore: 60,
+      securityTasks: {
+        personalInfo: true,
+        loginPassword: true,
+        bankAccount: false,
+        eWalletBind: true,
+        transactionPassword: false
+      },
+      boundWallets: {
+        bkash: `0${cleanPhone}`,
+        nagad: `0${cleanPhone}`
+      }
+    };
+
+    const welcomeTxn: LedgerEntry = {
+      id: `TXN-${Date.now().toString().slice(-6)}`,
+      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
       type: 'deposit',
-      amount: amount,
-      balanceBefore: before,
-      balanceAfter: after,
-      description: `${method.toUpperCase()} ডিপোজিট সফল (TrxID: ${trxId}, প্রেরক: ${senderNumber})`,
-      referenceId: `DEP-${Math.floor(10000 + Math.random() * 90000)}`,
+      amount: 0,
+      balanceBefore: 0,
+      balanceAfter: 0,
+      description: `অ্যাকাউন্ট সফলভাবে খোলা হয়েছে (প্রাথমিক ব্যালেন্স ৳০, রেফারেল: ${referralCode || 'N/A'})`,
+      referenceId: 'ACC-OPEN-0',
       status: 'completed'
     };
 
-    setUser(prev => ({
-      ...prev,
-      balance: after,
-      turnoverRequired: prev.turnoverRequired + (amount * 1.0) // 1x turnover requirement on deposits
-    }));
+    setUser(newUser);
+    setLedger([welcomeTxn]);
+    
+    // Save to Firebase Firestore
+    await saveUserToFirestore(newUser);
+    await saveLedgerEntryToFirestore(cleanPhone, welcomeTxn);
 
-    setLedger(prev => [entry, ...prev]);
-    sound.playCashout();
-    return { success: true, message: `৳ ${amount} সফলভাবে অ্যাকাউন্টে জমা হয়েছে!` };
+    setIsAuthenticated(true);
+    return { success: true, message: 'অভিনন্দন! আপনার অ্যাকাউন্ট ফায়ারবেসে সফলভাবে সংরক্ষিত হয়েছে। বর্তমান ব্যালেন্স: ৳০।' };
   };
 
-  // Withdrawal Process with Turnover Validation
-  const processWithdraw = async (amount: number, method: string, targetAccount: string) => {
-    if (amount <= 0) {
-      return { success: false, message: 'সঠিক উত্তোলনের পরিমাণ উল্লেখ করুন।' };
+  const quickDemoLogin = async () => {
+    sound.playClick();
+    const demoUser: UserProfile = {
+      ...DEFAULT_EMPTY_USER,
+      phone: '1741837484',
+      username: 'ডেমো প্লেয়ার',
+      balance: 1000, // Demo balance for testing
+    };
+    setUser(demoUser);
+    setIsAuthenticated(true);
+    await saveUserToFirestore(demoUser);
+  };
+
+  const logout = () => {
+    sound.playClick();
+    setIsAuthenticated(false);
+    setIsPersonalCenterOpen(false);
+    setActiveGameId(null);
+    setAdminMode(false);
+  };
+
+  // VIP Tier Calculator based on total deposited amount (500 to 500,000 BDT)
+  const calculateVipTier = (totalDeposited: number) => {
+    if (totalDeposited >= 500000) return { vipLevel: 10, vipPoints: totalDeposited, vipNextThreshold: 500000 };
+    if (totalDeposited >= 400000) return { vipLevel: 9, vipPoints: totalDeposited, vipNextThreshold: 500000 };
+    if (totalDeposited >= 300000) return { vipLevel: 8, vipPoints: totalDeposited, vipNextThreshold: 400000 };
+    if (totalDeposited >= 200000) return { vipLevel: 7, vipPoints: totalDeposited, vipNextThreshold: 300000 };
+    if (totalDeposited >= 100000) return { vipLevel: 6, vipPoints: totalDeposited, vipNextThreshold: 200000 };
+    if (totalDeposited >= 50000) return { vipLevel: 5, vipPoints: totalDeposited, vipNextThreshold: 100000 };
+    if (totalDeposited >= 15000) return { vipLevel: 4, vipPoints: totalDeposited, vipNextThreshold: 50000 };
+    if (totalDeposited >= 5000) return { vipLevel: 3, vipPoints: totalDeposited, vipNextThreshold: 15000 };
+    if (totalDeposited >= 2000) return { vipLevel: 2, vipPoints: totalDeposited, vipNextThreshold: 5000 };
+    if (totalDeposited >= 500) return { vipLevel: 1, vipPoints: totalDeposited, vipNextThreshold: 2000 };
+    return { vipLevel: 0, vipPoints: totalDeposited, vipNextThreshold: 500 };
+  };
+
+  // Deposit Processor with Firebase & VIP Progression
+  const processDeposit = async (
+    amount: number, 
+    method: string, 
+    trxId: string, 
+    senderNumber: string
+  ): Promise<{ success: boolean; message: string }> => {
+    if (amount < 500) {
+      return { success: false, message: 'নূন্যতম জমার পরিমাণ ৫০০ টাকা।' };
+    }
+    if (amount > 500000) {
+      return { success: false, message: 'সর্বোচ্চ জমার পরিমাণ ৫০০,০০০ টাকা।' };
+    }
+    if (!trxId || trxId.trim().length < 6) {
+      return { success: false, message: 'অনুগ্রহ করে সঠিক TrxID (Transaction ID) প্রদান করুন।' };
+    }
+
+    sound.playClick();
+
+    return new Promise((resolve) => {
+      setTimeout(async () => {
+        const balanceBefore = user.balance;
+        const balanceAfter = balanceBefore + amount;
+        const newTurnover = user.turnoverRequired + amount;
+        const newTotalDeposited = (user.totalDeposited || 0) + amount;
+        const vipInfo = calculateVipTier(newTotalDeposited);
+
+        const newLedgerEntry: LedgerEntry = {
+          id: `TXN-${Date.now().toString().slice(-6)}`,
+          timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+          type: 'deposit',
+          amount,
+          balanceBefore,
+          balanceAfter,
+          description: `${method.toUpperCase()} ডিপোজিট অনুমোদিত (TrxID: ${trxId.toUpperCase()}, প্রেরক: ${senderNumber}) - VIP ${vipInfo.vipLevel}`,
+          referenceId: `DEP-${Math.floor(Math.random() * 89999 + 10000)}`,
+          status: 'completed'
+        };
+
+        const updatedUser: UserProfile = {
+          ...user,
+          balance: balanceAfter,
+          turnoverRequired: newTurnover,
+          totalDeposited: newTotalDeposited,
+          vipLevel: vipInfo.vipLevel,
+          vipPoints: vipInfo.vipPoints,
+          vipNextThreshold: vipInfo.vipNextThreshold,
+        };
+
+        setUser(updatedUser);
+        setLedger(prev => [newLedgerEntry, ...prev]);
+        sound.playCoin();
+
+        // Sync with Firestore
+        await saveUserToFirestore(updatedUser);
+        await saveLedgerEntryToFirestore(user.phone || user.id, newLedgerEntry);
+
+        resolve({ 
+          success: true, 
+          message: `৳${amount.toLocaleString()} সফলভাবে জমা হয়েছে! আপনার মোট ডিপোজিট: ৳${newTotalDeposited.toLocaleString()} (VIP ${vipInfo.vipLevel} আনলকড)। বর্তমান ব্যালেন্স: ৳${balanceAfter.toLocaleString()}` 
+        });
+      }, 1000);
+    });
+  };
+
+  // Claim Red Envelope Rain Reward (0.10 - 0.50 Taka every 2 hours with min 500 BDT deposit)
+  const claimRedEnvelopeReward = async (amount: number): Promise<{ success: boolean; message: string }> => {
+    const totalDeposited = user.totalDeposited || 0;
+    if (totalDeposited < 500) {
+      return { success: false, message: 'লাল খাম বৃষ্টিতে অংশ নিতে অন্তত ৫০০ টাকা ডিপোজিট আবশ্যক।' };
+    }
+
+    const COOLDOWN_MS = 2 * 60 * 60 * 1000;
+    if (user.lastRedEnvelopeClaimTime && (Date.now() - user.lastRedEnvelopeClaimTime < COOLDOWN_MS)) {
+      return { success: false, message: 'প্রতি ২ ঘণ্টা পর পর লাল খাম রিওয়ার্ড সংগ্রহ করা যাবে।' };
+    }
+
+    const balanceBefore = user.balance;
+    const balanceAfter = balanceBefore + amount;
+    const now = Date.now();
+
+    const newLedgerEntry: LedgerEntry = {
+      id: `TXN-${Date.now().toString().slice(-6)}`,
+      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      type: 'red_packet',
+      amount,
+      balanceBefore,
+      balanceAfter,
+      description: `🧧 লাকি লাল খাম বৃষ্টি বোনাস (৳${amount.toFixed(2)})`,
+      referenceId: `RED-${Math.floor(Math.random() * 89999 + 10000)}`,
+      status: 'completed'
+    };
+
+    const updatedUser: UserProfile = {
+      ...user,
+      balance: balanceAfter,
+      lastRedEnvelopeClaimTime: now
+    };
+
+    setUser(updatedUser);
+    setLedger(prev => [newLedgerEntry, ...prev]);
+
+    // Save to Firestore
+    await saveUserToFirestore(updatedUser);
+    await saveLedgerEntryToFirestore(user.phone || user.id, newLedgerEntry);
+
+    return { 
+      success: true, 
+      message: `অভিনন্দন! আপনি ৳${amount.toFixed(2)} লাল খাম ক্যাশ রিওয়ার্ড পেয়েছেন!` 
+    };
+  };
+
+  // Withdrawal Processor with Firebase
+  const processWithdraw = async (
+    amount: number, 
+    method: string, 
+    targetAccount: string
+  ): Promise<{ success: boolean; message: string }> => {
+    if (amount < 500) {
+      return { success: false, message: 'নূন্যতম উত্তোলনের পরিমাণ ৫০০ টাকা।' };
     }
     if (amount > user.balance) {
-      return { success: false, message: 'অপর্যাপ্ত ব্যালেন্স।' };
+      return { success: false, message: 'আপনার অ্যাকাউন্টে পর্যাপ্ত ব্যালেন্স নেই।' };
     }
-    if (user.turnoverRequired > 0.01) {
+    if (user.turnoverRequired > 0) {
       return { 
         success: false, 
-        message: `উত্তোলন ব্যর্থ: আপনার এখনও ৳ ${user.turnoverRequired.toFixed(2)} অপূর্ণ টার্নওভার বাকি আছে। বাজি খেলে টার্নওভার সম্পন্ন করুন।` 
+        message: `উত্তোলনের জন্য আরও ৳${user.turnoverRequired.toFixed(2)} টার্নওভার সম্পন্ন করতে হবে।` 
       };
     }
 
-    const before = user.balance;
-    const after = before - amount;
+    sound.playClick();
 
-    const entry: LedgerEntry = {
-      id: `TXN-${Date.now()}`,
-      timestamp: new Date().toLocaleString(),
-      type: 'withdrawal',
-      amount: -amount,
-      balanceBefore: before,
-      balanceAfter: after,
-      description: `${method.toUpperCase()} উত্তোলন অনুরোধ গৃহীত (প্রাপক: ${targetAccount})`,
-      referenceId: `WTH-${Math.floor(10000 + Math.random() * 90000)}`,
-      status: 'completed'
-    };
+    return new Promise((resolve) => {
+      setTimeout(async () => {
+        const balanceBefore = user.balance;
+        const balanceAfter = balanceBefore - amount;
 
-    setUser(prev => ({
-      ...prev,
-      balance: after
-    }));
+        const newLedgerEntry: LedgerEntry = {
+          id: `TXN-${Date.now().toString().slice(-6)}`,
+          timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+          type: 'withdrawal',
+          amount,
+          balanceBefore,
+          balanceAfter,
+          description: `${method.toUpperCase()} উত্তোলন সফল (প্রাপক: ${targetAccount})`,
+          referenceId: `WDL-${Math.floor(Math.random() * 89999 + 10000)}`,
+          status: 'completed'
+        };
 
-    setLedger(prev => [entry, ...prev]);
-    return { success: true, message: `৳ ${amount} সফলভাবে উত্তোলিত হয়েছে! গড় প্রক্রিয়াকরণ সময় ৯০ সেকেন্ড।` };
+        setUser(prev => ({
+          ...prev,
+          balance: balanceAfter
+        }));
+
+        setLedger(prev => [newLedgerEntry, ...prev]);
+        sound.playCashout();
+
+        // Sync with Firestore
+        await updateUserBalanceInFirestore(user.phone || user.id, balanceAfter);
+        await saveLedgerEntryToFirestore(user.phone || user.id, newLedgerEntry);
+
+        resolve({ 
+          success: true, 
+          message: `৳${amount.toLocaleString()} সফলভাবে উত্তোলন করা হয়েছে!` 
+        });
+      }, 1200);
+    });
   };
 
-  // Record a Bet (Debits balance, updates turnover)
-  const recordBet = (gameId: string, gameName: string, category: GameCategory, amount: number, roundDetails: string): { success: boolean; error?: string } => {
-    if (amount > user.balance) {
-      return { success: false, error: 'অপর্যাপ্ত ব্যালেন্স! অনুগ্রহ করে রিচার্জ করুন।' };
-    }
+  // Record Bet with Firebase
+  const recordBet = (
+    gameId: string, 
+    gameName: string, 
+    category: GameCategory, 
+    amount: number, 
+    roundDetails: string
+  ): { success: boolean; error?: string } => {
+    if (amount <= 0) return { success: false, error: 'বাজির পরিমাণ শূন্য হতে পারে না।' };
+    if (amount > user.balance) return { success: false, error: 'অপর্যাপ্ত ব্যালেন্স।' };
 
-    const before = user.balance;
-    const after = before - amount;
+    const balanceBefore = user.balance;
+    const balanceAfter = balanceBefore - amount;
+    const newTurnoverRequired = Math.max(0, user.turnoverRequired - amount);
+    const newTurnoverCompleted = user.turnoverCompleted + amount;
 
-    const entry: LedgerEntry = {
-      id: `TXN-${Date.now()}`,
-      timestamp: new Date().toLocaleString(),
+    const newLedgerEntry: LedgerEntry = {
+      id: `TXN-${Date.now().toString().slice(-6)}`,
+      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
       type: 'bet',
       gameId,
       gameName,
-      amount: -amount,
-      balanceBefore: before,
-      balanceAfter: after,
-      description: `${gameName} বাজি (${roundDetails})`,
-      referenceId: `BET-${Math.floor(100000 + Math.random() * 900000)}`,
+      amount,
+      balanceBefore,
+      balanceAfter,
+      description: `${gameName} বেট প্লেসমেন্ট`,
+      referenceId: `BET-${Math.floor(Math.random() * 89999 + 10000)}`,
       status: 'completed'
     };
 
-    const newTurnoverRemaining = Math.max(0, user.turnoverRequired - amount);
-    const newTurnoverCompleted = user.turnoverCompleted + amount;
-    const newVipPoints = user.vipPoints + Math.floor(amount / 10);
-    const newVipLevel = Math.min(10, Math.floor(newVipPoints / 1000) + 1);
+    const newBettingRecord: BettingRecord = {
+      id: `BR-${Date.now().toString().slice(-6)}`,
+      gameId,
+      gameName,
+      category,
+      betAmount: amount,
+      payoutAmount: 0,
+      profit: -amount,
+      multiplier: 0,
+      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      roundDetails,
+      status: 'loss'
+    };
 
     setUser(prev => ({
       ...prev,
-      balance: after,
-      turnoverRequired: newTurnoverRemaining,
-      turnoverCompleted: newTurnoverCompleted,
-      vipPoints: newVipPoints,
-      vipLevel: newVipLevel
+      balance: balanceAfter,
+      turnoverRequired: newTurnoverRequired,
+      turnoverCompleted: newTurnoverCompleted
     }));
 
-    setLedger(prev => [entry, ...prev]);
+    setLedger(prev => [newLedgerEntry, ...prev]);
+    setBettingRecords(prev => [newBettingRecord, ...prev]);
+
+    // Save to Firestore
+    updateUserBalanceInFirestore(user.phone || user.id, balanceAfter, newTurnoverRequired, newTurnoverCompleted);
+    saveLedgerEntryToFirestore(user.phone || user.id, newLedgerEntry);
+    saveBettingRecordToFirestore(user.phone || user.id, newBettingRecord);
+
     return { success: true };
   };
 
-  // Record a Win/Payout
+  // Record Win with Firebase
   const recordWin = (
     gameId: string, 
     gameName: string, 
@@ -362,141 +730,153 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     multiplier: number, 
     roundDetails: string
   ) => {
-    const profit = payoutAmount - betAmount;
-    const before = user.balance;
-    const after = before + payoutAmount;
+    const balanceBefore = user.balance;
+    const balanceAfter = balanceBefore + payoutAmount;
 
-    const entry: LedgerEntry = {
-      id: `TXN-${Date.now()}`,
-      timestamp: new Date().toLocaleString(),
+    const newLedgerEntry: LedgerEntry = {
+      id: `TXN-${Date.now().toString().slice(-6)}`,
+      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
       type: 'win',
       gameId,
       gameName,
       amount: payoutAmount,
-      balanceBefore: before,
-      balanceAfter: after,
-      description: `${gameName} জয় ${multiplier.toFixed(2)}x (${roundDetails})`,
-      referenceId: `WIN-${Math.floor(100000 + Math.random() * 900000)}`,
+      balanceBefore,
+      balanceAfter,
+      description: `${gameName} জয় (${multiplier.toFixed(2)}x)`,
+      referenceId: `WIN-${Math.floor(Math.random() * 89999 + 10000)}`,
       status: 'completed'
     };
 
-    const record: BettingRecord = {
-      id: `REC-${Date.now()}`,
+    const newBettingRecord: BettingRecord = {
+      id: `BR-${Date.now().toString().slice(-6)}`,
       gameId,
       gameName,
       category,
       betAmount,
       payoutAmount,
-      profit,
+      profit: payoutAmount - betAmount,
       multiplier,
-      timestamp: new Date().toLocaleString(),
+      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
       roundDetails,
-      status: profit > 0 ? 'win' : profit === 0 ? 'refund' : 'loss'
+      status: 'win'
     };
 
     setUser(prev => ({
       ...prev,
-      balance: after
+      balance: balanceAfter
     }));
 
-    setLedger(prev => [entry, ...prev]);
-    setBettingRecords(prev => [record, ...prev]);
+    setLedger(prev => [newLedgerEntry, ...prev]);
+    setBettingRecords(prev => [newBettingRecord, ...prev]);
 
-    if (multiplier >= 5) {
-      sound.playBigWin();
-    } else {
-      sound.playCashout();
-    }
+    // Sync with Firestore
+    updateUserBalanceInFirestore(user.phone || user.id, balanceAfter);
+    saveLedgerEntryToFirestore(user.phone || user.id, newLedgerEntry);
+    saveBettingRecordToFirestore(user.phone || user.id, newBettingRecord);
   };
 
-  // Claim Bonus/Reward (Egg, Red packet, etc)
+  // Claim Reward
   const claimReward = (amount: number, type: TransactionType, desc: string) => {
-    const before = user.balance;
-    const after = before + amount;
+    const balanceBefore = user.balance;
+    const balanceAfter = balanceBefore + amount;
 
-    const entry: LedgerEntry = {
-      id: `TXN-${Date.now()}`,
-      timestamp: new Date().toLocaleString(),
-      type: type,
-      amount: amount,
-      balanceBefore: before,
-      balanceAfter: after,
+    const newLedgerEntry: LedgerEntry = {
+      id: `TXN-${Date.now().toString().slice(-6)}`,
+      timestamp: new Date().toISOString().replace('T', ' ').slice(0, 19),
+      type,
+      amount,
+      balanceBefore,
+      balanceAfter,
       description: desc,
-      referenceId: `REW-${Math.floor(10000 + Math.random() * 90000)}`,
+      referenceId: `RWD-${Math.floor(Math.random() * 89999 + 10000)}`,
       status: 'completed'
     };
 
     setUser(prev => ({
       ...prev,
-      balance: after
+      balance: balanceAfter
     }));
 
-    setLedger(prev => [entry, ...prev]);
-    sound.playCashout();
+    setLedger(prev => [newLedgerEntry, ...prev]);
+
+    // Sync with Firestore
+    updateUserBalanceInFirestore(user.phone || user.id, balanceAfter);
+    saveLedgerEntryToFirestore(user.phone || user.id, newLedgerEntry);
   };
 
   // Update Security Task
   const updateSecurityTask = (taskKey: keyof UserProfile['securityTasks'], value: boolean) => {
     setUser(prev => {
       const updatedTasks = { ...prev.securityTasks, [taskKey]: value };
-      const trueCount = Object.values(updatedTasks).filter(Boolean).length;
-      const totalTasks = Object.keys(updatedTasks).length;
-      const score = Math.round((trueCount / totalTasks) * 100);
+      const completedCount = Object.values(updatedTasks).filter(Boolean).length;
+      const newScore = Math.min(100, Math.round((completedCount / 5) * 100));
 
-      return {
+      const updatedUser: UserProfile = {
         ...prev,
         securityTasks: updatedTasks,
-        securityScore: score
+        securityScore: newScore
       };
+
+      saveUserToFirestore(updatedUser);
+      return updatedUser;
     });
   };
 
-  // Bind E-wallet
+  // Bind Wallet
   const bindWallet = (method: 'bkash' | 'nagad' | 'rocket', account: string) => {
-    setUser(prev => ({
-      ...prev,
-      boundWallets: {
-        ...prev.boundWallets,
-        [method]: account
-      }
-    }));
-    updateSecurityTask('eWalletBind', true);
+    setUser(prev => {
+      const updatedUser: UserProfile = {
+        ...prev,
+        boundWallets: {
+          ...prev.boundWallets,
+          [method]: account
+        },
+        securityTasks: {
+          ...prev.securityTasks,
+          eWalletBind: true
+        }
+      };
+      saveUserToFirestore(updatedUser);
+      return updatedUser;
+    });
   };
 
-  // Admin: Update Pool Distribution with Versioned Audit Log
+  // Update Economy Pools
   const updateEconomyPools = (playerPercent: number, operatorPercent: number, adminUser = 'SUPER_ADMIN_NUR') => {
-    if (playerPercent + operatorPercent !== 100) {
-      alert('প্লেয়ার পুল এবং অপারেটর পুলের যোগফল অবশ্যই ১০০% হতে হবে!');
-      return;
-    }
+    const total = playerPercent + operatorPercent;
+    if (total !== 100) return;
 
-    const oldVal = `Player ${economyConfig.playerPoolPercent}% / Operator ${economyConfig.operatorPoolPercent}%`;
-    const newVal = `Player ${playerPercent}% / Operator ${operatorPercent}%`;
+    const oldConfigStr = `Player ${economyConfig.playerPoolPercent}% / Operator ${economyConfig.operatorPoolPercent}%`;
+    const newConfigStr = `Player ${playerPercent}% / Operator ${operatorPercent}%`;
 
-    const newLog: AuditLog = {
-      id: `AUD-${Date.now()}`,
-      timestamp: new Date().toLocaleString(),
-      adminUser,
-      action: 'UPDATE_POOL_DISTRIBUTION',
-      target: 'ECONOMY_CONFIG',
-      oldValue: oldVal,
-      newValue: newVal,
-      ipAddress: '103.145.23.8'
-    };
-
-    setEconomyConfig({
+    const newConfig: AdminEconomyConfig = {
       playerPoolPercent: playerPercent,
       operatorPoolPercent: operatorPercent,
       houseEdgePercent: 100 - playerPercent,
       lastUpdated: new Date().toLocaleString(),
       updatedBy: adminUser,
       version: economyConfig.version + 1
-    });
+    };
 
-    setAuditLogs(prev => [newLog, ...prev]);
+    const log: AuditLog = {
+      id: `AUD-${Date.now()}`,
+      timestamp: new Date().toLocaleString(),
+      adminUser,
+      action: 'UPDATE_ECONOMY_POOLS',
+      target: 'SYSTEM_POOL_LEDGER',
+      oldValue: oldConfigStr,
+      newValue: newConfigStr,
+      ipAddress: '103.145.23.8'
+    };
+
+    setEconomyConfig(newConfig);
+    setAuditLogs(prev => [log, ...prev]);
+
+    saveEconomyConfigToFirestore(newConfig);
+    saveAuditLogToFirestore(log);
   };
 
-  // Admin: Update Game Engine Config
+  // Update Game Config
   const updateGameConfig = (gameId: string, newConfig: Partial<GameEngineConfig>, adminUser = 'SUPER_ADMIN_NUR') => {
     setGameEngineConfigs(prev => {
       const current = prev[gameId];
@@ -515,6 +895,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
 
       setAuditLogs(l => [log, ...l]);
+      saveGameEngineConfigToFirestore(gameId, updated);
+      saveAuditLogToFirestore(log);
       return { ...prev, [gameId]: updated };
     });
   };
@@ -531,6 +913,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setActiveGameId,
         isSoundMuted,
         toggleSound,
+        isAuthenticated,
+        login,
+        signup,
+        quickDemoLogin,
+        logout,
         ledger,
         bettingRecords,
         processDeposit,
@@ -561,6 +948,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setIsLuckyWheelOpen,
         isSupportOpen,
         setIsSupportOpen,
+        isRedEnvelopeOpen,
+        setIsRedEnvelopeOpen,
+        claimRedEnvelopeReward,
         redPacketPrize,
         setRedPacketPrize
       }}

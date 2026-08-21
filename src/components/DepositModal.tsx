@@ -15,7 +15,7 @@ export const DepositModal: React.FC = () => {
 
   if (!isDepositOpen) return null;
 
-  const quickAmounts = [100, 200, 500, 1000, 2000, 5000, 10000, 25000];
+  const quickAmounts = [500, 1000, 2000, 5000, 10000, 25000, 50000, 100000, 500000];
 
   const agentNumbers: Record<string, string> = {
     bkash: '01799283719',
@@ -33,8 +33,12 @@ export const DepositModal: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!amount || amount < 100) {
-      alert('সর্বনিম্ন জমার পরিমাণ ১০০ টাকা।');
+    if (!amount || amount < 500) {
+      alert('সর্বনিম্ন জমার পরিমাণ ৫০০ টাকা।');
+      return;
+    }
+    if (amount > 500000) {
+      alert('সর্বোচ্চ জমার পরিমাণ ৫০০,০০০ টাকা।');
       return;
     }
     if (!trxId.trim()) {
@@ -168,17 +172,42 @@ export const DepositModal: React.FC = () => {
             </div>
 
             <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-sm">৳</span>
+              <span className={`absolute left-3 top-1/2 -translate-y-1/2 font-bold text-sm transition-colors ${
+                amount && amount < 500 ? 'text-red-400' : 'text-slate-400'
+              }`}>৳</span>
               <input
                 type="number"
-                min="100"
-                max="50000"
-                value={amount}
+                min="500"
+                max="500000"
+                value={amount || ''}
                 onChange={(e) => setAmount(parseInt(e.target.value) || 0)}
-                placeholder="অন্য পরিমাণ লিখুন..."
-                className="w-full pl-7 pr-3 py-2 rounded-xl bg-[#10221A] border border-emerald-900 font-mono text-sm text-white font-bold"
+                placeholder="৫০০ থেকে ৫০০,০০০ টাকার মধ্যে পরিমাণ লিখুন..."
+                className={`w-full pl-7 pr-3 py-2 rounded-xl font-mono text-sm font-bold transition-all outline-none ${
+                  amount && amount < 500
+                    ? 'bg-red-950/40 border-2 border-red-500 text-red-300 placeholder-red-400/60 shadow-[0_0_15px_rgba(239,68,68,0.25)] focus:ring-2 focus:ring-red-500'
+                    : 'bg-[#10221A] border border-emerald-900 text-white focus:border-[#00E676] focus:ring-1 focus:ring-[#00E676]'
+                }`}
               />
             </div>
+            {amount > 0 && amount < 500 && (
+              <div className="mt-1.5 flex items-center gap-1.5 text-[11px] font-bold text-red-400 bg-red-950/50 px-2.5 py-1 rounded-lg border border-red-500/40 animate-pulse">
+                <span>⚠️</span>
+                <span>সর্বনিম্ন ডিপোজিট ৫০০ টাকা হতে হবে (Minimum Deposit ৳500)</span>
+              </div>
+            )}
+          </div>
+
+          {/* VIP & Red Envelope Promotion Banner */}
+          <div className="bg-gradient-to-r from-amber-500/15 via-[#10221A] to-emerald-500/15 p-3 rounded-2xl border border-amber-500/30 text-xs">
+            <div className="flex items-center gap-2 font-bold text-[#FFC857] mb-1">
+              <ShieldCheck size={16} />
+              <span>ডিপোজিট বোনাস ও VIP আনলক সুবিধা:</span>
+            </div>
+            <ul className="text-[11px] text-slate-300 space-y-0.5 list-disc list-inside">
+              <li>সর্বনিম্ন <strong className="text-emerald-400">৳৫০০ ডিপোজিট</strong> করলে <strong className="text-amber-300">VIP 1</strong> আনলক হবে।</li>
+              <li>৳৫০০+ ডিপোজিট করার পর প্রতি ২ ঘণ্টা পরপর <strong className="text-red-400">🧧 লাল খাম বৃষ্টি বোনাস</strong> পাওয়া যাবে!</li>
+              <li>সর্বোচ্চ <strong className="text-amber-400">৳৫০০,০০০ ডিপোজিটে</strong> সুপ্রিম VIP 10 স্ট্যাটাস আনলক হবে।</li>
+            </ul>
           </div>
 
           {/* Sender Phone & TrxID inputs */}

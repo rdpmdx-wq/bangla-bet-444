@@ -20,7 +20,9 @@ import {
   AlertTriangle,
   Lock,
   Smartphone,
-  CreditCard
+  CreditCard,
+  LogOut,
+  Sliders
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { translations } from '../utils/i18n';
@@ -36,11 +38,13 @@ export const PersonalCenterModal: React.FC = () => {
     setPersonalCenterActiveTab,
     setIsDepositOpen,
     setIsWithdrawOpen,
+    setAdminMode,
     updateSecurityTask,
     bindWallet,
     ledger,
     bettingRecords,
-    claimReward
+    claimReward,
+    logout
   } = useApp();
 
   const t = translations[language];
@@ -77,6 +81,7 @@ export const PersonalCenterModal: React.FC = () => {
 
   const navMenuItems = [
     { id: 'account', label: t.myAccount, icon: <User size={17} /> },
+    { id: 'vip', label: 'VIP ক্লাব ও স্তর', icon: <ShieldCheck size={17} /> },
     { id: 'deposit', label: t.deposit, icon: <ArrowDownCircle size={17} /> },
     { id: 'withdraw', label: t.withdraw, icon: <ArrowUpCircle size={17} /> },
     { id: 'betting', label: t.bettingRecord, icon: <History size={17} /> },
@@ -140,6 +145,32 @@ export const PersonalCenterModal: React.FC = () => {
                   </button>
                 );
               })}
+
+              <div className="pt-2 mt-2 border-t border-[#1A2E26] space-y-1">
+                <button
+                  onClick={() => {
+                    sound.playClick();
+                    setIsPersonalCenterOpen(false);
+                    setAdminMode(true);
+                  }}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-[#FFC857] hover:text-white bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 transition-all text-left cursor-pointer"
+                >
+                  <Sliders size={17} className="text-[#FFC857]" />
+                  <span>অ্যাডমিন প্যানেল (Admin Panel)</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    if (window.confirm('আপনি কি নিশ্চিত যে লগআউট করতে চান?')) {
+                      logout();
+                    }
+                  }}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-red-400 hover:text-white hover:bg-red-950/40 border border-red-900/30 transition-all text-left cursor-pointer"
+                >
+                  <LogOut size={17} />
+                  <span>{t.logout} (লগআউট)</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -340,6 +371,90 @@ export const PersonalCenterModal: React.FC = () => {
                 <div className="bg-[#07110D] p-3 rounded-xl border border-emerald-950 text-xs text-slate-400 flex flex-wrap justify-between gap-2">
                   <div>শেষ লগইন সময়: <span className="text-white font-mono">{user.lastLoginTime}</span></div>
                   <div>শেষ লগইন আইপি: <span className="text-white font-mono">{user.lastLoginIp}</span></div>
+                </div>
+              </div>
+            )}
+
+            {/* VIP Club Tab */}
+            {personalCenterActiveTab === 'vip' && (
+              <div className="space-y-4">
+                <div className="bg-gradient-to-r from-amber-500/20 via-[#10221A] to-emerald-500/20 p-4 sm:p-5 rounded-2xl border border-amber-500/40 flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <span className="text-xs uppercase tracking-widest text-[#FFC857] font-bold">আপনার বর্তমান স্ট্যাটাস</span>
+                    <h3 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2 mt-1">
+                      <span className="bg-gradient-to-r from-amber-400 to-[#FFC857] text-black px-2.5 py-0.5 rounded-lg text-sm font-black">
+                        VIP {user.vipLevel}
+                      </span>
+                      <span>{user.vipLevel === 10 ? 'সুপ্রিম ভিআইপি গড' : user.vipLevel >= 1 ? `লেভেল ${user.vipLevel} মেম্বার` : 'সাধারণ সদস্য'}</span>
+                    </h3>
+                    <p className="text-xs text-slate-300 mt-1">
+                      মোট ডিপোজিট: <strong className="font-mono text-emerald-400">৳ {(user.totalDeposited || 0).toLocaleString()}</strong> / পরবর্তী লক্ষ্য: <strong className="font-mono text-[#FFC857]">৳ {user.vipNextThreshold.toLocaleString()}</strong>
+                    </p>
+                  </div>
+
+                  <button
+                    onClick={() => setIsDepositOpen(true)}
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#00E676] to-emerald-600 text-black font-black text-xs shadow-lg shadow-emerald-500/30 hover:brightness-110 cursor-pointer"
+                  >
+                    ডিপোজিট করে VIP আপগ্রেড করুন
+                  </button>
+                </div>
+
+                <div className="bg-[#10221A] rounded-2xl border border-emerald-900/80 overflow-hidden">
+                  <div className="p-3 bg-[#07110D] border-b border-emerald-900 text-xs font-bold text-slate-300 flex justify-between">
+                    <span>VIP স্তর ও ডিপোজিট তালিকা (Deposit Thresholds)</span>
+                    <span className="text-emerald-400">সর্বনিম্ন ৳৫০০ - সর্বোচ্চ ৳৫০০,০০০</span>
+                  </div>
+
+                  <div className="overflow-x-auto no-scrollbar">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-[#0c1913] text-slate-400 border-b border-emerald-900/60 font-mono text-[11px]">
+                        <tr>
+                          <th className="py-2.5 px-3">লেভেল</th>
+                          <th className="py-2.5 px-3">প্রয়োজনীয় ডিপোজিট</th>
+                          <th className="py-2.5 px-3">দৈনিক রিবেট</th>
+                          <th className="py-2.5 px-3">লাল খাম বৃষ্টি সুবিধা</th>
+                          <th className="py-2.5 px-3">স্ট্যাটাস</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-emerald-900/40">
+                        {[
+                          { lvl: 'VIP 0', deposit: '৳ 0 - ৳ 499', rebate: '0.5%', perk: 'লকড (৳৫০০ ডিপোজিট প্রয়োজন)', active: user.vipLevel === 0, req: 0 },
+                          { lvl: 'VIP 1', deposit: '৳ 500+', rebate: '1.0%', perk: '🧧 প্রতি ২ ঘণ্টায় লাল খাম আনলক', active: user.vipLevel === 1, req: 500 },
+                          { lvl: 'VIP 2', deposit: '৳ 2,000+', rebate: '1.5%', perk: '🧧 ২ ঘণ্টা লাল খাম + দ্রুত উইথড্র', active: user.vipLevel === 2, req: 2000 },
+                          { lvl: 'VIP 3', deposit: '৳ 5,000+', rebate: '2.0%', perk: '🧧 ২ ঘণ্টা লাল খাম + সাপ্তাহিক বোনাস', active: user.vipLevel === 3, req: 5000 },
+                          { lvl: 'VIP 4', deposit: '৳ 15,000+', rebate: '2.5%', perk: '🧧 ২ ঘণ্টা লাল খাম + মান্থলি বোনাস', active: user.vipLevel === 4, req: 15000 },
+                          { lvl: 'VIP 5', deposit: '৳ 50,000+', rebate: '3.0%', perk: '🧧 ২ ঘণ্টা লাল খাম + গোল্ডেন এগ প্রাইজ', active: user.vipLevel === 5, req: 50000 },
+                          { lvl: 'VIP 6', deposit: '৳ 100,000+', rebate: '3.5%', perk: '🧧 ২ ঘণ্টা লাল খাম + বিশেষ ক্যাশব্যাক', active: user.vipLevel === 6, req: 100000 },
+                          { lvl: 'VIP 7', deposit: '৳ 200,000+', rebate: '4.0%', perk: '🧧 ২ ঘণ্টা লাল খাম + ডেডিকেটেড এজেন্ট', active: user.vipLevel === 7, req: 200000 },
+                          { lvl: 'VIP 8', deposit: '৳ 300,000+', rebate: '4.5%', perk: '🧧 ২ ঘণ্টা লাল খাম + সীমাহীন উইথড্র', active: user.vipLevel === 8, req: 300000 },
+                          { lvl: 'VIP 9', deposit: '৳ 400,000+', rebate: '5.0%', perk: '🧧 ২ ঘণ্টা লাল খাম + ভিআইপি উপহার', active: user.vipLevel === 9, req: 400000 },
+                          { lvl: 'VIP 10', deposit: '৳ 500,000+', rebate: '6.0%', perk: '👑 সুপ্রিম অল-অ্যাক্সেস ও সর্বোচ্চ রিওয়ার্ড', active: user.vipLevel === 10, req: 500000 }
+                        ].map((row, idx) => (
+                          <tr 
+                            key={idx} 
+                            className={`transition-colors ${row.active ? 'bg-amber-500/15 font-bold text-[#FFC857]' : 'hover:bg-[#10221A]/60 text-slate-300'}`}
+                          >
+                            <td className="py-2.5 px-3 font-mono font-bold">{row.lvl}</td>
+                            <td className="py-2.5 px-3 font-mono text-emerald-400">{row.deposit}</td>
+                            <td className="py-2.5 px-3 font-mono">{row.rebate}</td>
+                            <td className="py-2.5 px-3 text-[11px]">{row.perk}</td>
+                            <td className="py-2.5 px-3">
+                              {row.active ? (
+                                <span className="bg-[#00E676] text-black text-[10px] font-black px-2 py-0.5 rounded-full">
+                                  বর্তমান স্তর
+                                </span>
+                              ) : (user.totalDeposited || 0) >= row.req ? (
+                                <span className="text-emerald-400 text-[10px]">আনলকড ✓</span>
+                              ) : (
+                                <span className="text-slate-500 text-[10px]">লকড</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             )}

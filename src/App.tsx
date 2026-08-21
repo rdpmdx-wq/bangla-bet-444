@@ -11,19 +11,53 @@ import { PersonalCenterModal } from './components/PersonalCenterModal';
 import { DepositModal } from './components/DepositModal';
 import { WithdrawModal } from './components/WithdrawModal';
 import { GoldenEggModal } from './components/GoldenEggModal';
+import { RedEnvelopeRainModal } from './components/RedEnvelopeRainModal';
 import { SupportChatModal } from './components/SupportChatModal';
 import { Footer } from './components/Footer';
 import { AdminDashboard } from './components/admin/AdminDashboard';
+import { AdminHeader } from './components/admin/AdminHeader';
 import { CrashGame } from './components/games/CrashGame';
 import { SlotGame } from './components/games/SlotGame';
 import { FishingGame } from './components/games/FishingGame';
 import { RouletteGame } from './components/games/RouletteGame';
+import { AuthScreen } from './components/auth/AuthScreen';
 import { ArrowLeft } from 'lucide-react';
 import { sound } from './utils/audio';
 
 const MainLayout: React.FC = () => {
-  const { adminMode, activeGameId, setActiveGameId } = useApp();
+  const { adminMode, activeCategory, activeGameId, setActiveGameId, isAuthenticated } = useApp();
 
+  // First step: Login or Sign Up screen
+  if (!isAuthenticated) {
+    return (
+      <>
+        <AuthScreen />
+        <SupportChatModal />
+      </>
+    );
+  }
+
+  // When Admin Panel is opened, show only the dedicated Admin Interface
+  if (adminMode) {
+    return (
+      <div className="min-h-screen bg-[#07110D] text-[#F5F7F6] font-sans selection:bg-amber-500 selection:text-black flex flex-col justify-between">
+        <div>
+          <AdminHeader />
+          <main className="py-2">
+            <AdminDashboard />
+          </main>
+        </div>
+        <footer className="py-4 text-center text-xs text-[#91A49B] border-t border-[#1A2E26] bg-[#0C1913]">
+          <p>BANGLA BET 444 Admin Control • Secure Cloud Session Active</p>
+        </footer>
+      </div>
+    );
+  }
+
+  // Check if user is currently on the Home page
+  const isHomePage = activeCategory === 'home';
+
+  // Regular Player Platform Lobby & Games
   return (
     <div className="min-h-screen bg-[#07110D] text-[#F5F7F6] font-sans selection:bg-[#00E676] selection:text-black flex flex-col justify-between">
       <div>
@@ -38,9 +72,7 @@ const MainLayout: React.FC = () => {
 
         {/* Dynamic Main Body Content */}
         <main>
-          {adminMode ? (
-            <AdminDashboard />
-          ) : activeGameId ? (
+          {activeGameId ? (
             <div>
               {/* Back to Games Bar */}
               <div className="max-w-7xl mx-auto px-4 pt-3 flex items-center justify-between">
@@ -68,14 +100,14 @@ const MainLayout: React.FC = () => {
             </div>
           ) : (
             <>
-              {/* Hero Banner Carousel */}
-              <HeroCarousel />
+              {/* Hero Banner Carousel (Only rendered on Home page) */}
+              {isHomePage && <HeroCarousel />}
 
               {/* Games Catalog Grid */}
               <GamesGrid />
 
-              {/* Official App Download section */}
-              <AppDownloadSection />
+              {/* Official App Download section (Only on Home page) */}
+              {isHomePage && <AppDownloadSection />}
             </>
           )}
         </main>
@@ -92,6 +124,7 @@ const MainLayout: React.FC = () => {
       <DepositModal />
       <WithdrawModal />
       <GoldenEggModal />
+      <RedEnvelopeRainModal />
       <SupportChatModal />
     </div>
   );

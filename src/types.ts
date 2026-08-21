@@ -12,6 +12,8 @@ export interface UserProfile {
   lastLoginTime: string;
   lastLoginIp: string;
   balance: number;
+  totalDeposited?: number;
+  lastRedEnvelopeClaimTime?: number;
   turnoverRequired: number;
   turnoverCompleted: number;
   securityScore: number;
@@ -65,6 +67,7 @@ export interface BettingRecord {
 }
 
 export type GameCategory = 
+  | 'home'
   | 'hot' 
   | 'crash' 
   | 'slots' 
